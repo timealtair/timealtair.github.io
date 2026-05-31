@@ -27,7 +27,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   let pb = position[con.b].xyz;
   let delta = pa - pb;
   let len = length(delta);
-  if (len < 1e-8) { return; }
+  if (!(len > 1e-8)) { return; } // rejects zero-length and NaN (NaN comparisons are false)
 
   let n = delta / len;
   let C = len - con.rest;

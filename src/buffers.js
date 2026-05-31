@@ -3,15 +3,18 @@
 
 export const SIM_UNIFORM_SIZE = 48; // Sim struct: 12 × 4 bytes
 
-export function createSimBuffers(device, mesh) {
+export function createSimBuffers(device, mesh, debug = false) {
   const STORAGE = GPUBufferUsage.STORAGE;
   const COPY_DST = GPUBufferUsage.COPY_DST;
   const UNIFORM = GPUBufferUsage.UNIFORM;
   const n = mesh.vertexCount;
 
   // Position doubles as a render vertex buffer and a compute storage buffer.
-  // COPY_SRC enables read-back for debugging/automated verification.
-  const position = device.createBuffer({ size: mesh.positions.byteLength, usage: GPUBufferUsage.VERTEX | STORAGE | COPY_DST | GPUBufferUsage.COPY_SRC });
+  // COPY_SRC (read-back for debug/verification) is granted only in debug mode.
+  const position = device.createBuffer({
+    size: mesh.positions.byteLength,
+    usage: GPUBufferUsage.VERTEX | STORAGE | COPY_DST | (debug ? GPUBufferUsage.COPY_SRC : 0),
+  });
   device.queue.writeBuffer(position, 0, mesh.positions);
 
   const index = device.createBuffer({ size: mesh.indices.byteLength, usage: GPUBufferUsage.INDEX | COPY_DST });

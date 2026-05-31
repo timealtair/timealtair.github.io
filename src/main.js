@@ -4,6 +4,7 @@ import { createSimBuffers } from './buffers.js';
 import { createSimulator } from './simulate.js';
 import { createRenderer } from './render.js';
 import { viewProjection } from './math.js';
+import { clampInt } from './util.js';
 
 const CONFIG = {
   grid: 32,
@@ -30,9 +31,22 @@ async function main() {
   }
   const { device, context, format, adapter } = gpu;
 
+  // Debug/observability hooks (and the buffer read-back they require) are opt-in
+  // via "?debug" so they are not part of the default production surface.
+  const DEBUG = new URLSearchParams(location.search).has('debug');
+
+  // Surface GPU errors and device loss instead of silently wedging a dead device.
+  let running = true;
+  device.addEventListener('uncapturederror', (e) => console.error('WebGPU error:', e.error.message));
+  device.lost.then((info) => {
+    running = false;
+    window.__status.ok = false;
+    if (info.reason !== 'destroyed') showMessage('WebGPU device lost: ' + info.message);
+  });
+
   const mesh = createClothMesh(CONFIG.grid, CONFIG.size);
   const markerCount = mesh.corners.length + 1; // pinned corners + driven vertex
-  const buffers = createSimBuffers(device, mesh);
+  const buffers = createSimBuffers(device, mesh, DEBUG);
   const sim = await createSimulator(device, mesh, buffers, CONFIG.sim);
   const renderer = await createRenderer(device, format, markerCount);
 
@@ -80,9 +94,10 @@ async function main() {
   applyGravity();
 
   const stepSim = () => sim.step(CONFIG.dt);
-  setupDebug(device, buffers, mesh, sim, stepSim);
+  if (DEBUG) setupDebug(device, buffers, mesh, sim, stepSim);
 
   function frame() {
+    if (!running) return;
     stepSim();
     updateMarkers();
 
@@ -125,26 +140,35 @@ function setupDebug(device, buffers, mesh, sim, stepSim) {
   window.__debug = {
     // Advance the simulation by n frames without rendering (deterministic stepping).
     advance(n) {
-      for (let i = 0; i < n; i++) stepSim();
+      const frames = clampInt(n, 0, 100000);
+      for (let i = 0; i < frames; i++) stepSim();
       return sim.state.time;
     },
     async sample(indices) {
       if (busy) return null;
       busy = true;
-      const encoder = device.createCommandEncoder();
-      encoder.copyBufferToBuffer(buffers.position, 0, readback, 0, size);
-      device.queue.submit([encoder.finish()]);
-      await readback.mapAsync(GPUMapMode.READ);
-      const arr = new Float32Array(readback.getMappedRange().slice(0));
-      readback.unmap();
-      busy = false;
-      let nan = false;
-      for (let i = 0; i < arr.length; i++) { if (!Number.isFinite(arr[i])) { nan = true; break; } }
-      const positions = {};
-      for (const idx of indices) positions[idx] = readVertex(arr, idx);
-      return { time: sim.state.time, nan, positions };
+      let mapped = false;
+      try {
+        const encoder = device.createCommandEncoder();
+        encoder.copyBufferToBuffer(buffers.position, 0, readback, 0, size);
+        device.queue.submit([encoder.finish()]);
+        await readback.mapAsync(GPUMapMode.READ);
+        mapped = true;
+        const arr = new Float32Array(readback.getMappedRange().slice(0));
+        let nan = false;
+        for (let i = 0; i < arr.length; i++) { if (!Number.isFinite(arr[i])) { nan = true; break; } }
+        const positions = {};
+        for (const idx of indices) positions[idx] = readVertex(arr, idx);
+        return { time: sim.state.time, nan, positions };
+      } finally {
+        if (mapped) readback.unmap();
+        busy = false;
+      }
     },
   };
 }
 
-main();
+main().catch((e) => {
+  showMessage(e.message);
+  window.__status = { ok: false, error: e.message };
+});

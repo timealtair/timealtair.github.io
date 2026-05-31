@@ -26,7 +26,8 @@ const MARKER_RADIUS: f32 = 0.07;
 
 @fragment
 fn fs(@location(0) world: vec3f) -> @location(0) vec4f {
-  let n = normalize(cross(dpdx(world), dpdy(world)));
+  let faceDir = cross(dpdx(world), dpdy(world));
+  let n = select(vec3f(0.0, 1.0, 0.0), normalize(faceDir), dot(faceDir, faceDir) > 1e-12);
   let lightDir = normalize(vec3f(0.4, 0.85, 0.35));
   let diff = abs(dot(n, lightDir)); // two-sided: both faces lit
 
