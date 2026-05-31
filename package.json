@@ -1,0 +1,10 @@
+{
+  "name": "webgpu-xpbd-cloth",
+  "version": "1.0.0",
+  "description": "Cloth simulation with WebGPU and Position Based Dynamics (XPBD)",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}
