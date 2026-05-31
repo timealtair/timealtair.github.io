@@ -1,11 +1,15 @@
 import { initWebGPU } from './gpu.js';
 import { createClothMesh } from './mesh.js';
+import { createSimBuffers } from './buffers.js';
+import { createSimulator } from './simulate.js';
 import { createRenderer } from './render.js';
 import { viewProjection } from './math.js';
 
 const CONFIG = {
   grid: 32,
   size: 2.0,
+  dt: 1 / 60,
+  sim: { substeps: 12, amplitude: 0.25, omega: 4.0, compliance: 1e-6, gravity: 9.8 },
   camera: { eye: [2.4, 1.9, 2.8], center: [0, 0, 0], up: [0, 1, 0], fovy: Math.PI / 4, near: 0.1, far: 100 },
 };
 
@@ -27,19 +31,8 @@ async function main() {
   const { device, context, format, adapter } = gpu;
 
   const mesh = createClothMesh(CONFIG.grid, CONFIG.size);
-
-  const positionBuffer = device.createBuffer({
-    size: mesh.positions.byteLength,
-    usage: GPUBufferUsage.VERTEX | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-  });
-  device.queue.writeBuffer(positionBuffer, 0, mesh.positions);
-
-  const indexBuffer = device.createBuffer({
-    size: mesh.indices.byteLength,
-    usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST,
-  });
-  device.queue.writeBuffer(indexBuffer, 0, mesh.indices);
-
+  const buffers = createSimBuffers(device, mesh);
+  const sim = await createSimulator(device, mesh, buffers, CONFIG.sim);
   const renderer = await createRenderer(device, format);
 
   const depthTexture = device.createTexture({
@@ -50,17 +43,24 @@ async function main() {
 
   const aspect = canvas.width / canvas.height;
   const cam = CONFIG.camera;
-  const viewProj = viewProjection(cam.eye, cam.center, cam.up, cam.fovy, aspect, cam.near, cam.far);
-  device.queue.writeBuffer(renderer.cameraBuffer, 0, viewProj);
+  device.queue.writeBuffer(renderer.cameraBuffer, 0,
+    viewProjection(cam.eye, cam.center, cam.up, cam.fovy, aspect, cam.near, cam.far));
+
+  // Stage C: gravity on by default to exercise sag + pinning (checkbox wired later).
+  sim.setGravity(true);
+
+  setupDebug(device, buffers, mesh, sim);
 
   window.__status = {
     ok: true,
     adapter: adapter.info ? { vendor: adapter.info.vendor, architecture: adapter.info.architecture } : null,
-    grid: mesh.N, vertexCount: mesh.vertexCount, indexCount: mesh.indexCount,
-    corners: mesh.corners, driven: mesh.driven, frame: 0,
+    grid: mesh.N, vertexCount: mesh.vertexCount, numConstraints: mesh.numConstraints, numColors: mesh.numColors,
+    corners: mesh.corners, driven: mesh.driven, frame: 0, time: 0,
   };
 
   function frame() {
+    sim.step(CONFIG.dt);
+
     const encoder = device.createCommandEncoder();
     const pass = encoder.beginRenderPass({
       colorAttachments: [{
@@ -78,15 +78,43 @@ async function main() {
     });
     pass.setPipeline(renderer.pipeline);
     pass.setBindGroup(0, renderer.bindGroup);
-    pass.setVertexBuffer(0, positionBuffer);
-    pass.setIndexBuffer(indexBuffer, 'uint32');
+    pass.setVertexBuffer(0, buffers.position);
+    pass.setIndexBuffer(buffers.index, 'uint32');
     pass.drawIndexed(mesh.indexCount);
     pass.end();
     device.queue.submit([encoder.finish()]);
+
     window.__status.frame++;
+    window.__status.time = sim.state.time;
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
+}
+
+// Read-only position readback used by the automated harness to assert pinning,
+// driven-vertex motion and absence of NaNs.
+function setupDebug(device, buffers, mesh, sim) {
+  const size = mesh.positions.byteLength;
+  const readback = device.createBuffer({ size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  let busy = false;
+  window.__debug = {
+    async sample(indices) {
+      if (busy) return null;
+      busy = true;
+      const encoder = device.createCommandEncoder();
+      encoder.copyBufferToBuffer(buffers.position, 0, readback, 0, size);
+      device.queue.submit([encoder.finish()]);
+      await readback.mapAsync(GPUMapMode.READ);
+      const arr = new Float32Array(readback.getMappedRange().slice(0));
+      readback.unmap();
+      busy = false;
+      let nan = false;
+      for (let i = 0; i < arr.length; i++) { if (!Number.isFinite(arr[i])) { nan = true; break; } }
+      const positions = {};
+      for (const idx of indices) positions[idx] = [arr[idx * 4], arr[idx * 4 + 1], arr[idx * 4 + 2]];
+      return { time: sim.state.time, nan, positions };
+    },
+  };
 }
 
 main();

@@ -1,0 +1,129 @@
+import { loadText } from './gpu.js';
+
+// XPBD cloth solver on the GPU. Each frame is split into `substeps` substeps
+// (small-steps XPBD), and each substep runs: clear λ → predict → solve every
+// color group → finalize velocities.
+
+const WORKGROUP = 256;
+
+export async function createSimulator(device, mesh, buffers, config) {
+  const dir = new URL('../shaders/', import.meta.url);
+  const common = await loadText(new URL('sim_common.wgsl', dir));
+  const moduleFrom = async (file) =>
+    device.createShaderModule({ code: common + '\n' + await loadText(new URL(file, dir)) });
+  const integrateModule = await moduleFrom('integrate.wgsl');
+  const solveModule = await moduleFrom('solve.wgsl');
+  const finalizeModule = await moduleFrom('finalize.wgsl');
+
+  const entry = (binding, type) => ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type } });
+  // integrate + finalize share this layout (position, prev, velocity, invMass, sim).
+  const simLayout = device.createBindGroupLayout({
+    entries: [entry(0, 'storage'), entry(1, 'storage'), entry(2, 'storage'), entry(3, 'read-only-storage'), entry(4, 'uniform')],
+  });
+  const solveLayout0 = device.createBindGroupLayout({
+    entries: [entry(0, 'storage'), entry(1, 'read-only-storage'), entry(2, 'read-only-storage'), entry(3, 'storage'), entry(4, 'uniform')],
+  });
+  const solveLayout1 = device.createBindGroupLayout({ entries: [entry(0, 'uniform')] });
+
+  const pipe = (layouts, module) =>
+    device.createComputePipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: layouts }), compute: { module, entryPoint: 'main' } });
+  const integratePipeline = pipe([simLayout], integrateModule);
+  const finalizePipeline = pipe([simLayout], finalizeModule);
+  const solvePipeline = pipe([solveLayout0, solveLayout1], solveModule);
+
+  const simBindGroup = device.createBindGroup({
+    layout: simLayout,
+    entries: [
+      { binding: 0, resource: { buffer: buffers.position } },
+      { binding: 1, resource: { buffer: buffers.prevPosition } },
+      { binding: 2, resource: { buffer: buffers.velocity } },
+      { binding: 3, resource: { buffer: buffers.invMass } },
+      { binding: 4, resource: { buffer: buffers.simUniform } },
+    ],
+  });
+  const solveBindGroup = device.createBindGroup({
+    layout: solveLayout0,
+    entries: [
+      { binding: 0, resource: { buffer: buffers.position } },
+      { binding: 1, resource: { buffer: buffers.invMass } },
+      { binding: 2, resource: { buffer: buffers.constraints } },
+      { binding: 3, resource: { buffer: buffers.lambda } },
+      { binding: 4, resource: { buffer: buffers.simUniform } },
+    ],
+  });
+  const colorBindGroups = buffers.colorRanges.map((buffer) =>
+    device.createBindGroup({ layout: solveLayout1, entries: [{ binding: 0, resource: { buffer } }] }));
+
+  const state = {
+    time: 0,
+    gravityY: 0,
+    amplitude: config.amplitude,
+    omega: config.omega,
+    compliance: config.compliance,
+    substeps: config.substeps,
+    gravityMagnitude: config.gravity,
+  };
+
+  const uniformData = new ArrayBuffer(buffers.SIM_UNIFORM_SIZE);
+  const uf = new Float32Array(uniformData);
+  const uu = new Uint32Array(uniformData);
+
+  const vertexGroups = Math.ceil(mesh.vertexCount / WORKGROUP);
+  const colorGroups = buffers.colorRanges.map((_, i) => Math.max(1, Math.ceil(mesh.colorRanges[i].count / WORKGROUP)));
+
+  function writeUniform(h) {
+    uf[0] = h;
+    uf[1] = state.time;
+    uf[2] = state.gravityY;
+    uf[3] = state.amplitude;
+    uf[4] = state.omega;
+    uf[5] = mesh.drivenRest[0];
+    uf[6] = mesh.drivenRest[1];
+    uf[7] = mesh.drivenRest[2];
+    uf[8] = state.compliance;
+    uu[9] = mesh.vertexCount;
+    uu[10] = mesh.driven;
+    uu[11] = 0;
+    device.queue.writeBuffer(buffers.simUniform, 0, uniformData);
+  }
+
+  function step(dt) {
+    const h = dt / state.substeps;
+    for (let s = 0; s < state.substeps; s++) {
+      state.time += h;
+      writeUniform(h);
+
+      const encoder = device.createCommandEncoder();
+      encoder.clearBuffer(buffers.lambda);
+
+      let pass = encoder.beginComputePass();
+      pass.setPipeline(integratePipeline);
+      pass.setBindGroup(0, simBindGroup);
+      pass.dispatchWorkgroups(vertexGroups);
+      pass.end();
+
+      pass = encoder.beginComputePass();
+      pass.setPipeline(solvePipeline);
+      pass.setBindGroup(0, solveBindGroup);
+      for (let c = 0; c < colorBindGroups.length; c++) {
+        pass.setBindGroup(1, colorBindGroups[c]);
+        pass.dispatchWorkgroups(colorGroups[c]);
+      }
+      pass.end();
+
+      pass = encoder.beginComputePass();
+      pass.setPipeline(finalizePipeline);
+      pass.setBindGroup(0, simBindGroup);
+      pass.dispatchWorkgroups(vertexGroups);
+      pass.end();
+
+      device.queue.submit([encoder.finish()]);
+    }
+  }
+
+  function setGravity(enabled) {
+    state.gravityY = enabled ? -state.gravityMagnitude : 0;
+  }
+
+  return { step, setGravity, state };
+}

@@ -1,22 +1,29 @@
 // Triangulated square grid: N×N vertices lying flat in the XZ plane (y = 0),
 // each cell split into two triangles. Y is "up"/"down" (gravity + driven axis).
 //
-// Single source of truth for cloth topology. Positions are stored as vec4 per
-// vertex (xyz + padding) so the same buffer is a valid array<vec4f> for the
-// compute solver and a 16-byte-stride vertex buffer for rendering.
+// Single source of truth for cloth topology: vertex positions, render indices,
+// inverse masses (0 = pinned/driven), XPBD distance constraints, and a graph
+// coloring of those constraints so the GPU solver can process each color group
+// without two constraints ever touching the same vertex concurrently.
+//
+// Positions are stored as vec4 per vertex (xyz + padding) so the same buffer is
+// a valid array<vec4f> for the compute solver and a 16-byte-stride vertex buffer
+// for rendering.
 
 export function createClothMesh(N, size) {
   const half = size / 2;
   const step = size / (N - 1);
 
   const positions = new Float32Array(N * N * 4);
+  const invMass = new Float32Array(N * N);
   for (let r = 0; r < N; r++) {
     for (let c = 0; c < N; c++) {
-      const i = (r * N + c) * 4;
-      positions[i + 0] = -half + c * step; // x
-      positions[i + 1] = 0;                // y
-      positions[i + 2] = -half + r * step; // z
-      positions[i + 3] = 0;                // padding
+      const v = r * N + c;
+      positions[v * 4 + 0] = -half + c * step; // x
+      positions[v * 4 + 1] = 0;                // y
+      positions[v * 4 + 2] = -half + r * step; // z
+      positions[v * 4 + 3] = 0;                // padding
+      invMass[v] = 1;
     }
   }
 
@@ -33,10 +40,78 @@ export function createClothMesh(N, size) {
   const corners = [0, N - 1, N * (N - 1), N * N - 1];
   const mid = Math.floor((N - 1) / 2);
   const driven = mid * N + mid; // interior vertex nearest the center
+  for (const v of corners) invMass[v] = 0;
+  invMass[driven] = 0;
+
+  const drivenRest = [positions[driven * 4], positions[driven * 4 + 1], positions[driven * 4 + 2]];
+
+  const { constraintData, colorRanges, numConstraints, numColors } = buildConstraints(N, positions);
 
   return {
-    N, size, positions, indices, corners, driven,
-    vertexCount: N * N,
-    indexCount: indices.length,
+    N, size, positions, indices, invMass, corners, driven, drivenRest,
+    constraintData, colorRanges, numConstraints, numColors,
+    vertexCount: N * N, indexCount: indices.length,
   };
+}
+
+// Structural (horizontal/vertical neighbors) + shear (both diagonals) distance
+// constraints, greedy-colored and packed sorted-by-color into 16-byte records.
+function buildConstraints(N, positions) {
+  const raw = [];
+  const add = (a, b) => {
+    const dx = positions[a * 4] - positions[b * 4];
+    const dy = positions[a * 4 + 1] - positions[b * 4 + 1];
+    const dz = positions[a * 4 + 2] - positions[b * 4 + 2];
+    raw.push({ a, b, rest: Math.hypot(dx, dy, dz) });
+  };
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      const v = r * N + c;
+      if (c + 1 < N) add(v, v + 1);                 // structural horizontal
+      if (r + 1 < N) add(v, v + N);                 // structural vertical
+      if (c + 1 < N && r + 1 < N) {
+        add(v, v + N + 1);                          // shear "\"
+        add(v + 1, v + N);                          // shear "/"
+      }
+    }
+  }
+
+  // Greedy graph coloring: a constraint cannot share a color with any other
+  // constraint that touches either of its two vertices.
+  const usedColors = Array.from({ length: N * N }, () => new Set());
+  const color = new Int32Array(raw.length);
+  let numColors = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const { a, b } = raw[i];
+    let col = 0;
+    while (usedColors[a].has(col) || usedColors[b].has(col)) col++;
+    color[i] = col;
+    usedColors[a].add(col);
+    usedColors[b].add(col);
+    if (col + 1 > numColors) numColors = col + 1;
+  }
+
+  // Pack sorted by color; record each color's [start, count] range.
+  const order = [...raw.keys()].sort((x, y) => color[x] - color[y]);
+  const constraintData = new ArrayBuffer(raw.length * 16);
+  const u = new Uint32Array(constraintData);
+  const f = new Float32Array(constraintData);
+  const counts = new Array(numColors).fill(0);
+  order.forEach((ri, slot) => {
+    const c = raw[ri];
+    u[slot * 4 + 0] = c.a;
+    u[slot * 4 + 1] = c.b;
+    f[slot * 4 + 2] = c.rest;
+    f[slot * 4 + 3] = 0;
+    counts[color[ri]]++;
+  });
+
+  const colorRanges = [];
+  let start = 0;
+  for (let c = 0; c < numColors; c++) {
+    colorRanges.push({ start, count: counts[c] });
+    start += counts[c];
+  }
+
+  return { constraintData, colorRanges, numConstraints: raw.length, numColors };
 }
