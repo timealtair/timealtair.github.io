@@ -46,6 +46,22 @@ async function main() {
   device.queue.writeBuffer(renderer.cameraBuffer, 0,
     viewProjection(cam.eye, cam.center, cam.up, cam.fovy, aspect, cam.near, cam.far));
 
+  // Marker uniforms: 4 static pinned corners (tag 0 = red) + driven vertex (tag 1 = cyan).
+  const markerData = new Float32Array(5 * 4);
+  mesh.corners.forEach((v, i) => {
+    markerData[i * 4 + 0] = mesh.positions[v * 4 + 0];
+    markerData[i * 4 + 1] = mesh.positions[v * 4 + 1];
+    markerData[i * 4 + 2] = mesh.positions[v * 4 + 2];
+    markerData[i * 4 + 3] = 0;
+  });
+  markerData[16 + 0] = mesh.drivenRest[0];
+  markerData[16 + 2] = mesh.drivenRest[2];
+  markerData[16 + 3] = 1;
+  const updateMarkers = () => {
+    markerData[16 + 1] = mesh.drivenRest[1] + CONFIG.sim.amplitude * Math.sin(CONFIG.sim.omega * sim.state.time);
+    device.queue.writeBuffer(renderer.markersBuffer, 0, markerData);
+  };
+
   window.__status = {
     ok: true,
     adapter: adapter.info ? { vendor: adapter.info.vendor, architecture: adapter.info.architecture } : null,
@@ -67,6 +83,7 @@ async function main() {
 
   function frame() {
     stepSim();
+    updateMarkers();
 
     const encoder = device.createCommandEncoder();
     const pass = encoder.beginRenderPass({

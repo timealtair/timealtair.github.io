@@ -12,6 +12,11 @@ export async function createRenderer(device, format, depthFormat = 'depth24plus'
     usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
   });
 
+  const markersBuffer = device.createBuffer({
+    size: 5 * 16, // 5 × vec4f (4 corners + driven)
+    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+  });
+
   const pipeline = device.createRenderPipeline({
     layout: 'auto',
     vertex: {
@@ -26,8 +31,11 @@ export async function createRenderer(device, format, depthFormat = 'depth24plus'
 
   const bindGroup = device.createBindGroup({
     layout: pipeline.getBindGroupLayout(0),
-    entries: [{ binding: 0, resource: { buffer: cameraBuffer } }],
+    entries: [
+      { binding: 0, resource: { buffer: cameraBuffer } },
+      { binding: 1, resource: { buffer: markersBuffer } },
+    ],
   });
 
-  return { pipeline, bindGroup, cameraBuffer, depthFormat };
+  return { pipeline, bindGroup, cameraBuffer, markersBuffer, depthFormat };
 }
