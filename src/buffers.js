@@ -40,5 +40,5 @@ export function createSimBuffers(device, mesh) {
     return buffer;
   });
 
-  return { position, index, prevPosition, velocity, invMass, constraints, lambda, simUniform, colorRanges, SIM_UNIFORM_SIZE };
+  return { position, index, prevPosition, velocity, invMass, constraints, lambda, simUniform, colorRanges };
 }

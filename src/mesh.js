@@ -43,15 +43,20 @@ export function createClothMesh(N, size) {
   for (const v of corners) invMass[v] = 0;
   invMass[driven] = 0;
 
-  const drivenRest = [positions[driven * 4], positions[driven * 4 + 1], positions[driven * 4 + 2]];
+  const drivenRest = readVertex(positions, driven);
 
   const { constraintData, colorRanges, numConstraints, numColors } = buildConstraints(N, positions);
 
   return {
-    N, size, positions, indices, invMass, corners, driven, drivenRest,
+    N, positions, indices, invMass, corners, driven, drivenRest,
     constraintData, colorRanges, numConstraints, numColors,
     vertexCount: N * N, indexCount: indices.length,
   };
+}
+
+// Reads a vertex's xyz from a vec4-stride (16-byte) position array.
+export function readVertex(arr, v) {
+  return [arr[v * 4], arr[v * 4 + 1], arr[v * 4 + 2]];
 }
 
 // Structural (horizontal/vertical neighbors) + shear (both diagonals) distance

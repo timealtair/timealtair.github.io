@@ -1,5 +1,5 @@
 import { initWebGPU } from './gpu.js';
-import { createClothMesh } from './mesh.js';
+import { createClothMesh, readVertex } from './mesh.js';
 import { createSimBuffers } from './buffers.js';
 import { createSimulator } from './simulate.js';
 import { createRenderer } from './render.js';
@@ -31,34 +31,35 @@ async function main() {
   const { device, context, format, adapter } = gpu;
 
   const mesh = createClothMesh(CONFIG.grid, CONFIG.size);
+  const markerCount = mesh.corners.length + 1; // pinned corners + driven vertex
   const buffers = createSimBuffers(device, mesh);
   const sim = await createSimulator(device, mesh, buffers, CONFIG.sim);
-  const renderer = await createRenderer(device, format);
+  const renderer = await createRenderer(device, format, markerCount);
 
   const depthTexture = device.createTexture({
     size: [canvas.width, canvas.height],
     format: renderer.depthFormat,
     usage: GPUTextureUsage.RENDER_ATTACHMENT,
   });
+  const depthView = depthTexture.createView();
 
   const aspect = canvas.width / canvas.height;
   const cam = CONFIG.camera;
   device.queue.writeBuffer(renderer.cameraBuffer, 0,
     viewProjection(cam.eye, cam.center, cam.up, cam.fovy, aspect, cam.near, cam.far));
 
-  // Marker uniforms: 4 static pinned corners (tag 0 = red) + driven vertex (tag 1 = cyan).
-  const markerData = new Float32Array(5 * 4);
+  // Marker uniforms: pinned corners (tag 0 = red) then the driven vertex (tag 1 = cyan).
+  const markerData = new Float32Array(markerCount * 4);
   mesh.corners.forEach((v, i) => {
-    markerData[i * 4 + 0] = mesh.positions[v * 4 + 0];
-    markerData[i * 4 + 1] = mesh.positions[v * 4 + 1];
-    markerData[i * 4 + 2] = mesh.positions[v * 4 + 2];
-    markerData[i * 4 + 3] = 0;
+    const [x, y, z] = readVertex(mesh.positions, v);
+    markerData.set([x, y, z, 0], i * 4);
   });
-  markerData[16 + 0] = mesh.drivenRest[0];
-  markerData[16 + 2] = mesh.drivenRest[2];
-  markerData[16 + 3] = 1;
+  const drivenSlot = mesh.corners.length * 4;
+  markerData[drivenSlot + 0] = mesh.drivenRest[0];
+  markerData[drivenSlot + 2] = mesh.drivenRest[2];
+  markerData[drivenSlot + 3] = 1;
   const updateMarkers = () => {
-    markerData[16 + 1] = mesh.drivenRest[1] + CONFIG.sim.amplitude * Math.sin(CONFIG.sim.omega * sim.state.time);
+    markerData[drivenSlot + 1] = mesh.drivenRest[1] + CONFIG.sim.amplitude * Math.sin(CONFIG.sim.omega * sim.state.time);
     device.queue.writeBuffer(renderer.markersBuffer, 0, markerData);
   };
 
@@ -94,7 +95,7 @@ async function main() {
         storeOp: 'store',
       }],
       depthStencilAttachment: {
-        view: depthTexture.createView(),
+        view: depthView,
         depthClearValue: 1.0,
         depthLoadOp: 'clear',
         depthStoreOp: 'store',
@@ -140,7 +141,7 @@ function setupDebug(device, buffers, mesh, sim, stepSim) {
       let nan = false;
       for (let i = 0; i < arr.length; i++) { if (!Number.isFinite(arr[i])) { nan = true; break; } }
       const positions = {};
-      for (const idx of indices) positions[idx] = [arr[idx * 4], arr[idx * 4 + 1], arr[idx * 4 + 2]];
+      for (const idx of indices) positions[idx] = readVertex(arr, idx);
       return { time: sim.state.time, nan, positions };
     },
   };

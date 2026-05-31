@@ -8,7 +8,7 @@
 @group(0) @binding(3) var<storage, read> invMass: array<f32>;
 @group(0) @binding(4) var<uniform> sim: Sim;
 
-@compute @workgroup_size(256)
+@compute @workgroup_size(WORKGROUP_SIZE)
 fn main(@builtin(global_invocation_id) gid: vec3u) {
   let i = gid.x;
   if (i >= sim.count) { return; }

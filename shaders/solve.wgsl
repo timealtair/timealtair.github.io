@@ -12,7 +12,7 @@ struct ColorRange { start: u32, count: u32, pad0: u32, pad1: u32 };
 @group(0) @binding(4) var<uniform> sim: Sim;
 @group(1) @binding(0) var<uniform> range: ColorRange;
 
-@compute @workgroup_size(256)
+@compute @workgroup_size(WORKGROUP_SIZE)
 fn main(@builtin(global_invocation_id) gid: vec3u) {
   if (gid.x >= range.count) { return; }
   let ci = range.start + gid.x;

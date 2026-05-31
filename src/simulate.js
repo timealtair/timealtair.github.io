@@ -1,4 +1,5 @@
 import { loadText } from './gpu.js';
+import { SIM_UNIFORM_SIZE } from './buffers.js';
 
 // XPBD cloth solver on the GPU. Each frame is split into `substeps` substeps
 // (small-steps XPBD), and each substep runs: clear λ → predict → solve every
@@ -8,9 +9,11 @@ const WORKGROUP = 256;
 
 export async function createSimulator(device, mesh, buffers, config) {
   const dir = new URL('../shaders/', import.meta.url);
-  const common = await loadText(new URL('sim_common.wgsl', dir));
+  // Inject WORKGROUP_SIZE so the JS dispatch math and the WGSL @workgroup_size
+  // derive from one constant.
+  const preamble = `const WORKGROUP_SIZE = ${WORKGROUP}u;\n` + await loadText(new URL('sim_common.wgsl', dir));
   const moduleFrom = async (file) =>
-    device.createShaderModule({ code: common + '\n' + await loadText(new URL(file, dir)) });
+    device.createShaderModule({ code: preamble + '\n' + await loadText(new URL(file, dir)) });
   const integrateModule = await moduleFrom('integrate.wgsl');
   const solveModule = await moduleFrom('solve.wgsl');
   const finalizeModule = await moduleFrom('finalize.wgsl');
@@ -54,44 +57,32 @@ export async function createSimulator(device, mesh, buffers, config) {
   const colorBindGroups = buffers.colorRanges.map((buffer) =>
     device.createBindGroup({ layout: solveLayout1, entries: [{ binding: 0, resource: { buffer } }] }));
 
-  const state = {
-    time: 0,
-    gravityY: 0,
-    amplitude: config.amplitude,
-    omega: config.omega,
-    compliance: config.compliance,
-    substeps: config.substeps,
-    gravityMagnitude: config.gravity,
-  };
+  const state = { time: 0, gravityY: 0 };
 
-  const uniformData = new ArrayBuffer(buffers.SIM_UNIFORM_SIZE);
+  const uniformData = new ArrayBuffer(SIM_UNIFORM_SIZE);
   const uf = new Float32Array(uniformData);
   const uu = new Uint32Array(uniformData);
+  // Constant fields are written once; only h/time/gravityY change at runtime.
+  uf[3] = config.amplitude;
+  uf[4] = config.omega;
+  uf[5] = mesh.drivenRest[0];
+  uf[6] = mesh.drivenRest[1];
+  uf[7] = mesh.drivenRest[2];
+  uf[8] = config.compliance;
+  uu[9] = mesh.vertexCount;
+  uu[10] = mesh.driven;
 
   const vertexGroups = Math.ceil(mesh.vertexCount / WORKGROUP);
-  const colorGroups = buffers.colorRanges.map((_, i) => Math.max(1, Math.ceil(mesh.colorRanges[i].count / WORKGROUP)));
-
-  function writeUniform(h) {
-    uf[0] = h;
-    uf[1] = state.time;
-    uf[2] = state.gravityY;
-    uf[3] = state.amplitude;
-    uf[4] = state.omega;
-    uf[5] = mesh.drivenRest[0];
-    uf[6] = mesh.drivenRest[1];
-    uf[7] = mesh.drivenRest[2];
-    uf[8] = state.compliance;
-    uu[9] = mesh.vertexCount;
-    uu[10] = mesh.driven;
-    uu[11] = 0;
-    device.queue.writeBuffer(buffers.simUniform, 0, uniformData);
-  }
+  const colorGroups = mesh.colorRanges.map((r) => Math.max(1, Math.ceil(r.count / WORKGROUP)));
 
   function step(dt) {
-    const h = dt / state.substeps;
-    for (let s = 0; s < state.substeps; s++) {
+    const h = dt / config.substeps;
+    uf[0] = h;
+    uf[2] = state.gravityY;
+    for (let s = 0; s < config.substeps; s++) {
       state.time += h;
-      writeUniform(h);
+      uf[1] = state.time;
+      device.queue.writeBuffer(buffers.simUniform, 0, uniformData);
 
       const encoder = device.createCommandEncoder();
       encoder.clearBuffer(buffers.lambda);
@@ -122,7 +113,7 @@ export async function createSimulator(device, mesh, buffers, config) {
   }
 
   function setGravity(enabled) {
-    state.gravityY = enabled ? -state.gravityMagnitude : 0;
+    state.gravityY = enabled ? -config.gravity : 0;
   }
 
   return { step, setGravity, state };
