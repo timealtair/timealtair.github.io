@@ -46,20 +46,27 @@ async function main() {
   device.queue.writeBuffer(renderer.cameraBuffer, 0,
     viewProjection(cam.eye, cam.center, cam.up, cam.fovy, aspect, cam.near, cam.far));
 
-  // Stage C: gravity on by default to exercise sag + pinning (checkbox wired later).
-  sim.setGravity(true);
-
-  setupDebug(device, buffers, mesh, sim);
-
   window.__status = {
     ok: true,
     adapter: adapter.info ? { vendor: adapter.info.vendor, architecture: adapter.info.architecture } : null,
     grid: mesh.N, vertexCount: mesh.vertexCount, numConstraints: mesh.numConstraints, numColors: mesh.numColors,
-    corners: mesh.corners, driven: mesh.driven, frame: 0, time: 0,
+    corners: mesh.corners, driven: mesh.driven, frame: 0, time: 0, gravityOn: false,
   };
 
+  // "Включить гравитацию" checkbox toggles the downward gravity force.
+  const gravityCheckbox = document.getElementById('gravity');
+  const applyGravity = () => {
+    sim.setGravity(gravityCheckbox.checked);
+    window.__status.gravityOn = gravityCheckbox.checked;
+  };
+  gravityCheckbox.addEventListener('change', applyGravity);
+  applyGravity();
+
+  const stepSim = () => sim.step(CONFIG.dt);
+  setupDebug(device, buffers, mesh, sim, stepSim);
+
   function frame() {
-    sim.step(CONFIG.dt);
+    stepSim();
 
     const encoder = device.createCommandEncoder();
     const pass = encoder.beginRenderPass({
@@ -93,11 +100,16 @@ async function main() {
 
 // Read-only position readback used by the automated harness to assert pinning,
 // driven-vertex motion and absence of NaNs.
-function setupDebug(device, buffers, mesh, sim) {
+function setupDebug(device, buffers, mesh, sim, stepSim) {
   const size = mesh.positions.byteLength;
   const readback = device.createBuffer({ size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
   let busy = false;
   window.__debug = {
+    // Advance the simulation by n frames without rendering (deterministic stepping).
+    advance(n) {
+      for (let i = 0; i < n; i++) stepSim();
+      return sim.state.time;
+    },
     async sample(indices) {
       if (busy) return null;
       busy = true;
