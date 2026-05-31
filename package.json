@@ -4,6 +4,9 @@
   "description": "Cloth simulation with WebGPU and Position Based Dynamics (XPBD)",
   "type": "module",
   "private": true,
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "test": "node --test"
   }
