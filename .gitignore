@@ -1,0 +1,5 @@
+# Agent/tooling artifacts — never commit
+CLAUDE.md
+node_modules/
+*.log
+.DS_Store
