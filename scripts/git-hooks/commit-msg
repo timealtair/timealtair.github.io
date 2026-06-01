@@ -1,0 +1,6 @@
+#!/bin/sh
+# Commit-message gate: reject any message line wider than 79 columns or
+# containing non-ASCII, reusing the repo's lint core. Installed by
+# `make hooks`; git runs it from the repo root with the message-file path as
+# $1. Bypass in an emergency with `git commit --no-verify`.
+exec sh scripts/with-node.sh node scripts/check-commit-msg.mjs "$1"

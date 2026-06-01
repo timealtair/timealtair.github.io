@@ -35,6 +35,9 @@ test: ## Run the unit test suite
 
 check: lint test type ## Run lint + test + type (the full gate)
 
-hooks: ## Install the git pre-commit hook (runs make check)
-	@install -m 0755 scripts/git-hooks/pre-commit "$$(git rev-parse --git-path hooks)/pre-commit"
-	@echo "pre-commit hook installed (runs: make check)"
+hooks: ## Install the git pre-commit + commit-msg hooks
+	@hd="$$(git rev-parse --git-path hooks)"; \
+	for h in pre-commit commit-msg; do \
+		install -m 0755 "scripts/git-hooks/$$h" "$$hd/$$h"; \
+	done
+	@echo "git hooks installed: pre-commit (make check), commit-msg (msg lint)"
