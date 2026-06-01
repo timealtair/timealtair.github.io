@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createClothMesh } from '../src/mesh.js';
+import { createClothMesh } from '../public/src/mesh.js';
 
 // Cover the production grid (32) plus a small even and an odd N — greedy coloring
 // is topology-dependent, so a bug can hide at one size and not another.

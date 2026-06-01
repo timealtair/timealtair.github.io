@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
+// Repo layout: app assets live under public/ (the served docroot); tests live in test/.
+const root = fileURLToPath(new URL('../public/', import.meta.url));
 const read = (p) => readFileSync(root + p, 'utf8');
 
 test('index.html ships a strict Content-Security-Policy and referrer policy', () => {

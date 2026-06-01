@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clampInt } from '../src/util.js';
+import { clampInt } from '../public/src/util.js';
 
 // clampInt hardens the debug `advance(n)` hook against unbounded/garbage input
 // (a huge or NaN n could otherwise freeze the tab / flood the GPU queue).
