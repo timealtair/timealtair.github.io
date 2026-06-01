@@ -59,8 +59,47 @@ start_server() {
   echo "serving at http://127.0.0.1:$PORT/"
 }
 
+# Pinned cloudflared, SHA-256-verified before exec (mirrors the Node
+# bootstrap). Bump CF_VERSION and both hashes together.
+CF_VERSION="2026.5.2"
+CF_SHA_AMD64=5286698547f03df745adb2355f04c12dde52ef425491e81f433642d695521886
+CF_SHA_ARM64=5a4e8ce2701105271412059f44b6a0bf1ae4542b4d98ff3180c0c019443a5815
+
+cf_expected() {
+  case "$(uname -m)" in
+    x86_64) echo "$CF_SHA_AMD64" ;;
+    aarch64 | arm64) echo "$CF_SHA_ARM64" ;;
+    *) echo "" ;;
+  esac
+}
+
+install_cloudflared() {
+  case "$(uname -m)" in
+    x86_64) a=amd64 ;;
+    aarch64 | arm64) a=arm64 ;;
+    *) echo "cloudflared: unsupported arch $(uname -m)" >&2; exit 1 ;;
+  esac
+  want=$(cf_expected)
+  mkdir -p "$LOCAL/bin"
+  chmod 700 "$LOCAL/bin"
+  url="https://github.com/cloudflare/cloudflared/releases/download"
+  tmp="$LOCAL/bin/cloudflared.tmp"
+  echo "bootstrapping cloudflared $CF_VERSION into .local/bin ..." >&2
+  fetch "$url/$CF_VERSION/cloudflared-linux-$a" "$tmp"
+  if [ "$(sha256_of "$tmp")" != "$want" ]; then
+    echo "cloudflared: checksum mismatch; refusing to use it" >&2
+    rm -f "$tmp"
+    exit 1
+  fi
+  chmod +x "$tmp"
+  mv "$tmp" "$LOCAL/bin/cloudflared"
+}
+
 find_cloudflared() {
-  if [ -x "$LOCAL/bin/cloudflared" ]; then
+  # A binary we bootstrapped is re-verified on every use (the cache dir is
+  # otherwise trusted only as much as its filesystem perms).
+  if [ -x "$LOCAL/bin/cloudflared" ] \
+     && [ "$(sha256_of "$LOCAL/bin/cloudflared")" = "$(cf_expected)" ]; then
     echo "$LOCAL/bin/cloudflared"; return 0
   fi
   if command -v cloudflared >/dev/null 2>&1; then
@@ -69,16 +108,7 @@ find_cloudflared() {
   if [ -x "$HOME/.tools/cloudflared" ]; then
     echo "$HOME/.tools/cloudflared"; return 0
   fi
-  case "$(uname -m)" in
-    x86_64) a=amd64 ;;
-    aarch64 | arm64) a=arm64 ;;
-    *) echo "cloudflared: unsupported arch $(uname -m)" >&2; exit 1 ;;
-  esac
-  mkdir -p "$LOCAL/bin"
-  base="https://github.com/cloudflare/cloudflared/releases/latest/download"
-  echo "bootstrapping cloudflared into .local/bin ..." >&2
-  fetch "$base/cloudflared-linux-$a" "$LOCAL/bin/cloudflared"
-  chmod +x "$LOCAL/bin/cloudflared"
+  install_cloudflared
   echo "$LOCAL/bin/cloudflared"
 }
 

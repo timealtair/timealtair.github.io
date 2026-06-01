@@ -19,14 +19,6 @@ node_ok() {
   [ "$v" -ge 18 ] 2>/dev/null
 }
 
-sha256_of() {
-  if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$1" | cut -d' ' -f1
-  else
-    shasum -a 256 "$1" | cut -d' ' -f1
-  fi
-}
-
 bootstrap_node() {
   case "$(uname -m)" in
     x86_64) arch=x64 ;;
@@ -41,7 +33,7 @@ bootstrap_node() {
   echo "with-node: bootstrapping $pkg into .local ..." >&2
   fetch "$base/$pkg.tar.gz" "$tarball"
   fetch "$base/SHASUMS256.txt" "$sums"
-  expected=$(grep " $pkg.tar.gz\$" "$sums" | cut -d' ' -f1)
+  expected=$(awk -v f="$pkg.tar.gz" '$2 == f { print $1 }' "$sums")
   actual=$(sha256_of "$tarball")
   if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
     echo "with-node: checksum mismatch for $pkg.tar.gz" >&2
