@@ -3,6 +3,25 @@
 
 export const SIM_UNIFORM_SIZE = 48; // Sim struct: 12 x 4 bytes
 
+/**
+ * @typedef {object} SimBuffers
+ * @property {GPUBuffer} position
+ * @property {GPUBuffer} index
+ * @property {GPUBuffer} prevPosition
+ * @property {GPUBuffer} velocity
+ * @property {GPUBuffer} invMass
+ * @property {GPUBuffer} constraints
+ * @property {GPUBuffer} lambda
+ * @property {GPUBuffer} simUniform
+ * @property {GPUBuffer[]} colorRanges
+ */
+
+/**
+ * @param {GPUDevice} device
+ * @param {import('./mesh.js').Mesh} mesh
+ * @param {boolean} [debug]
+ * @returns {SimBuffers}
+ */
 export function createSimBuffers(device, mesh, debug = false) {
   const STORAGE = GPUBufferUsage.STORAGE;
   const COPY_DST = GPUBufferUsage.COPY_DST;

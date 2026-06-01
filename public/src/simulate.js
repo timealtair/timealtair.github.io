@@ -7,12 +7,36 @@ import { SIM_UNIFORM_SIZE } from './buffers.js';
 
 const WORKGROUP = 256;
 
+/**
+ * @typedef {object} SimConfig
+ * @property {number} substeps
+ * @property {number} amplitude
+ * @property {number} omega
+ * @property {number} compliance
+ * @property {number} gravity
+ */
+
+/**
+ * @typedef {object} Simulator
+ * @property {(dt: number) => void} step
+ * @property {(enabled: boolean) => void} setGravity
+ * @property {{time: number, gravityY: number}} state
+ */
+
+/**
+ * @param {GPUDevice} device
+ * @param {import('./mesh.js').Mesh} mesh
+ * @param {import('./buffers.js').SimBuffers} buffers
+ * @param {SimConfig} config
+ * @returns {Promise<Simulator>}
+ */
 export async function createSimulator(device, mesh, buffers, config) {
   const dir = new URL('../shaders/', import.meta.url);
   // Inject WORKGROUP_SIZE so the JS dispatch math and the WGSL @workgroup_size
   // derive from one constant.
   const preamble = `const WORKGROUP_SIZE = ${WORKGROUP}u;\n` +
     await loadText(new URL('sim_common.wgsl', dir));
+  /** @param {string} file */
   const moduleFrom = async (file) =>
     device.createShaderModule({
       code: preamble + '\n' + await loadText(new URL(file, dir)),
@@ -21,6 +45,7 @@ export async function createSimulator(device, mesh, buffers, config) {
   const solveModule = await moduleFrom('solve.wgsl');
   const finalizeModule = await moduleFrom('finalize.wgsl');
 
+  /** @param {number} binding @param {GPUBufferBindingType} type */
   const entry = (binding, type) =>
     ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type } });
   // integrate + finalize share this layout
@@ -41,6 +66,7 @@ export async function createSimulator(device, mesh, buffers, config) {
     entries: [entry(0, 'uniform')],
   });
 
+  /** @param {GPUBindGroupLayout[]} layouts @param {GPUShaderModule} module */
   const pipe = (layouts, module) =>
     device.createComputePipeline({
       layout: device.createPipelineLayout({ bindGroupLayouts: layouts }),
@@ -94,6 +120,7 @@ export async function createSimulator(device, mesh, buffers, config) {
   const colorGroups = mesh.colorRanges.map(
     (r) => Math.max(1, Math.ceil(r.count / WORKGROUP)));
 
+  /** @param {number} dt */
   function step(dt) {
     const h = dt / config.substeps;
     uf[0] = h;
@@ -131,6 +158,7 @@ export async function createSimulator(device, mesh, buffers, config) {
     }
   }
 
+  /** @param {boolean} enabled */
   function setGravity(enabled) {
     state.gravityY = enabled ? -config.gravity : 0;
   }

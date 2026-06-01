@@ -11,6 +11,34 @@
 // buffer is a valid array<vec4f> for the compute solver and a
 // 16-byte-stride vertex buffer for rendering.
 
+/**
+ * @typedef {object} ColorRange
+ * @property {number} start
+ * @property {number} count
+ */
+
+/**
+ * @typedef {object} Mesh
+ * @property {number} N
+ * @property {Float32Array} positions
+ * @property {Uint32Array} indices
+ * @property {Float32Array} invMass
+ * @property {number[]} corners
+ * @property {number} driven
+ * @property {number[]} drivenRest
+ * @property {ArrayBuffer} constraintData
+ * @property {ColorRange[]} colorRanges
+ * @property {number} numConstraints
+ * @property {number} numColors
+ * @property {number} vertexCount
+ * @property {number} indexCount
+ */
+
+/**
+ * @param {number} N
+ * @param {number} size
+ * @returns {Mesh}
+ */
 export function createClothMesh(N, size) {
   const half = size / 2;
   const step = size / (N - 1);
@@ -57,15 +85,28 @@ export function createClothMesh(N, size) {
   };
 }
 
-// Reads a vertex's xyz from a vec4-stride (16-byte) position array.
+/**
+ * Reads a vertex's xyz from a vec4-stride (16-byte) position array.
+ * @param {Float32Array | number[]} arr
+ * @param {number} v
+ * @returns {number[]}
+ */
 export function readVertex(arr, v) {
   return [arr[v * 4], arr[v * 4 + 1], arr[v * 4 + 2]];
 }
 
 // Structural (horizontal/vertical neighbors) + shear (both diagonals) distance
 // constraints, greedy-colored and packed sorted-by-color into 16-byte records.
+/**
+ * @param {number} N
+ * @param {Float32Array} positions
+ * @returns {{constraintData: ArrayBuffer, colorRanges: ColorRange[],
+ *   numConstraints: number, numColors: number}}
+ */
 function buildConstraints(N, positions) {
+  /** @type {{a: number, b: number, rest: number}[]} */
   const raw = [];
+  /** @param {number} a @param {number} b */
   const add = (a, b) => {
     const dx = positions[a * 4] - positions[b * 4];
     const dy = positions[a * 4 + 1] - positions[b * 4 + 1];

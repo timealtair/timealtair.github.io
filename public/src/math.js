@@ -2,6 +2,11 @@
 // Projection is zero-to-one depth (WebGPU NDC z in [0,1]), not OpenGL's
 // [-1,1].
 
+/**
+ * @param {Float32Array} a
+ * @param {Float32Array} b
+ * @returns {Float32Array}
+ */
 export function multiply(a, b) {
   const out = new Float32Array(16);
   for (let c = 0; c < 4; c++) {
@@ -16,6 +21,13 @@ export function multiply(a, b) {
   return out;
 }
 
+/**
+ * @param {number} fovy
+ * @param {number} aspect
+ * @param {number} near
+ * @param {number} far
+ * @returns {Float32Array}
+ */
 export function perspectiveZO(fovy, aspect, near, far) {
   const f = 1 / Math.tan(fovy / 2);
   const nf = 1 / (near - far);
@@ -27,6 +39,12 @@ export function perspectiveZO(fovy, aspect, near, far) {
   ]);
 }
 
+/**
+ * @param {number[]} eye
+ * @param {number[]} center
+ * @param {number[]} up
+ * @returns {Float32Array}
+ */
 export function lookAt(eye, center, up) {
   let z0 = eye[0] - center[0], z1 = eye[1] - center[1];
   let z2 = eye[2] - center[2];
@@ -51,7 +69,17 @@ export function lookAt(eye, center, up) {
   ]);
 }
 
-// Combined view-projection for a camera looking at `center` from `eye`.
+/**
+ * Combined view-projection for a camera looking at `center` from `eye`.
+ * @param {number[]} eye
+ * @param {number[]} center
+ * @param {number[]} up
+ * @param {number} fovy
+ * @param {number} aspect
+ * @param {number} near
+ * @param {number} far
+ * @returns {Float32Array}
+ */
 export function viewProjection(eye, center, up, fovy, aspect, near, far) {
   return multiply(
     perspectiveZO(fovy, aspect, near, far), lookAt(eye, center, up));

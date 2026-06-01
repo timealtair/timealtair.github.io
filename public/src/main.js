@@ -20,13 +20,16 @@ const CONFIG = {
   },
 };
 
-const canvas = document.getElementById('gpu-canvas');
-const messageEl = document.getElementById('message');
+const canvas = /** @type {HTMLCanvasElement} */ (
+  document.getElementById('gpu-canvas'));
+const messageEl = /** @type {HTMLElement} */ (
+  document.getElementById('message'));
 window.__status = { ok: false };
 
 // Localized UI text lives in i18n.js (keeps the rest of the tree ASCII).
 applyI18n();
 
+/** @param {string} text */
 function showMessage(text) {
   messageEl.hidden = false;
   messageEl.textContent = text;
@@ -37,8 +40,9 @@ async function main() {
   try {
     gpu = await initWebGPU(canvas);
   } catch (e) {
-    showMessage(e.message);
-    window.__status = { ok: false, error: e.message };
+    const msg = e instanceof Error ? e.message : String(e);
+    showMessage(msg);
+    window.__status = { ok: false, error: msg };
     return;
   }
   const { device, context, format, adapter } = gpu;
@@ -72,7 +76,10 @@ async function main() {
   // resize. The WebGPU swap chain auto-resizes to canvas.width/height, but
   // the depth texture does not.
   const cam = CONFIG.camera;
-  let depthTexture, depthView;
+  /** @type {GPUTexture | undefined} */
+  let depthTexture;
+  /** @type {GPUTextureView | undefined} */
+  let depthView;
   function resize() {
     // The ResizeObserver outlives the device, so honor the same running
     // guard frame() does - once the device is lost, don't touch it
@@ -115,7 +122,8 @@ async function main() {
   };
 
   // The gravity checkbox toggles the downward gravity force.
-  const gravityCheckbox = document.getElementById('gravity');
+  const gravityCheckbox = /** @type {HTMLInputElement} */ (
+    document.getElementById('gravity'));
   const applyGravity = () => {
     sim.setGravity(gravityCheckbox.checked);
     window.__status.gravityOn = gravityCheckbox.checked;
@@ -127,7 +135,7 @@ async function main() {
   if (DEBUG) setupDebug(device, buffers, mesh, sim, stepSim);
 
   function frame() {
-    if (!running) return;
+    if (!running || !depthView) return;
     stepSim();
 
     const encoder = device.createCommandEncoder();
@@ -153,7 +161,7 @@ async function main() {
     pass.end();
     device.queue.submit([encoder.finish()]);
 
-    window.__status.frame++;
+    window.__status.frame = (window.__status.frame ?? 0) + 1;
     window.__status.time = sim.state.time;
     requestAnimationFrame(frame);
   }
@@ -162,6 +170,13 @@ async function main() {
 
 // Read-only position readback used by the automated harness to assert pinning,
 // driven-vertex motion and absence of NaNs.
+/**
+ * @param {GPUDevice} device
+ * @param {import('./buffers.js').SimBuffers} buffers
+ * @param {import('./mesh.js').Mesh} mesh
+ * @param {import('./simulate.js').Simulator} sim
+ * @param {() => void} stepSim
+ */
 function setupDebug(device, buffers, mesh, sim, stepSim) {
   const size = mesh.positions.byteLength;
   const readback = device.createBuffer({
@@ -191,6 +206,7 @@ function setupDebug(device, buffers, mesh, sim, stepSim) {
         for (let i = 0; i < arr.length; i++) {
           if (!Number.isFinite(arr[i])) { nan = true; break; }
         }
+        /** @type {Record<number, number[]>} */
         const positions = {};
         for (const idx of indices) positions[idx] = readVertex(arr, idx);
         return { time: sim.state.time, nan, positions };

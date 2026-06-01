@@ -3,6 +3,13 @@ import { loadText } from './gpu.js';
 // Render pipeline that consumes the position buffer as a 16-byte-stride vertex
 // buffer (xyz + pad) and draws the indexed triangle grid with a depth buffer.
 
+/**
+ * @param {GPUDevice} device
+ * @param {GPUTextureFormat} format
+ * @param {GPUTextureFormat} [depthFormat]
+ * @returns {Promise<{pipeline: GPURenderPipeline, bindGroup: GPUBindGroup,
+ *   cameraBuffer: GPUBuffer, depthFormat: GPUTextureFormat}>}
+ */
 export async function createRenderer(
   device, format, depthFormat = 'depth24plus') {
   const code = await loadText(

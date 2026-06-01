@@ -3,6 +3,7 @@
 // i18n). This is the single file allowed to hold non-ASCII text. The
 // document language is Russian (see index.html: <html lang="ru">).
 
+/** @type {Record<string, string>} */
 export const strings = {
   gravityLabel: 'Включить гравитацию',
 };

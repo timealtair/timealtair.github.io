@@ -1,6 +1,11 @@
 // WebGPU device/context bring-up. Falls back to the software (SwiftShader)
 // adapter so the app also runs in GPU-less / headless environments.
 
+/**
+ * @param {HTMLCanvasElement} canvas
+ * @returns {Promise<{adapter: GPUAdapter, device: GPUDevice,
+ *   context: GPUCanvasContext, format: GPUTextureFormat}>}
+ */
 export async function initWebGPU(canvas) {
   if (!navigator.gpu) {
     // navigator.gpu is gated on a secure context, so an insecure origin
@@ -24,6 +29,9 @@ export async function initWebGPU(canvas) {
 
   const device = await adapter.requestDevice();
   const context = canvas.getContext('webgpu');
+  if (!context) {
+    throw new Error('Failed to get a WebGPU canvas context.');
+  }
   const format = navigator.gpu.getPreferredCanvasFormat();
   context.configure({ device, format, alphaMode: 'opaque' });
 
@@ -32,6 +40,10 @@ export async function initWebGPU(canvas) {
 
 // Fetch a WGSL (or any text) asset, resolved relative to the caller via
 // import.meta.url.
+/**
+ * @param {string | URL} url
+ * @returns {Promise<string>}
+ */
 export async function loadText(url) {
   const res = await fetch(url);
   if (!res.ok) {

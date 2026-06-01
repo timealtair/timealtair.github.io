@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 // Repo layout: app assets live under public/ (the served docroot); tests
 // live in test/.
 const root = fileURLToPath(new URL('../public/', import.meta.url));
+/** @param {string} p */
 const read = (p) => readFileSync(root + p, 'utf8');
 
 test('index.html ships a strict Content-Security-Policy and referrer policy',

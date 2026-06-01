@@ -6,7 +6,7 @@
 .DEFAULT_GOAL := help
 NODE := sh scripts/with-node.sh
 
-.PHONY: help serve dev-serv logs stop lint test
+.PHONY: help serve dev-serv logs stop lint type test
 
 help: ## List available targets
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  make %-10s %s\n", $$1, $$2}'
@@ -25,6 +25,10 @@ stop: ## Stop the background server and tunnel
 
 lint: ## Check line width (<=79 cols) and ASCII-only
 	@$(NODE) node scripts/lint.mjs
+
+type: ## Strict type-check (tsc --noEmit; no build step)
+	@$(NODE) sh scripts/ensure-deps.sh
+	@$(NODE) node_modules/.bin/tsc --noEmit
 
 test: ## Run the unit test suite
 	@$(NODE) node --test 'test/**/*.test.js'
