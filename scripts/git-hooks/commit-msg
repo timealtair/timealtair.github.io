@@ -3,4 +3,7 @@
 # containing non-ASCII, reusing the repo's lint core. Installed by
 # `make hooks`; git runs it from the repo root with the message-file path as
 # $1. Bypass in an emergency with `git commit --no-verify`.
+#
+# Routes through with-node.sh (like pre-commit), which may bootstrap a pinned
+# Node into ./.local on a bare box; that download is verified and time-bounded.
 exec sh scripts/with-node.sh node scripts/check-commit-msg.mjs "$1"
