@@ -42,7 +42,7 @@ test('resize() honors the running guard so it never touches a lost GPU device', 
   assert.match(main, /device\.lost\.then[\s\S]*?running = false/, 'device.lost must clear running');
   // resize() is driven by a ResizeObserver that outlives the device, so it must early-return
   // on !running BEFORE any device access (limits/createTexture/writeBuffer), exactly as frame()
-  // does — otherwise a resize after device loss calls into a dead device.
+  // does - otherwise a resize after device loss calls into a dead device.
   const m = main.match(/function resize\(\)\s*\{([\s\S]*?)\n  \}/);
   assert.ok(m, 'resize() function not found');
   const code = m[1].replace(/\/\/.*$/gm, ''); // ignore comment prose when locating real code

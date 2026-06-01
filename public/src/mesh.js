@@ -1,4 +1,4 @@
-// Triangulated square grid: N×N vertices lying flat in the XZ plane (y = 0),
+// Triangulated square grid: NxN vertices lying flat in the XZ plane (y = 0),
 // each cell split into two triangles. Y is "up"/"down" (gravity + driven axis).
 //
 // Single source of truth for cloth topology: vertex positions, render indices,

@@ -1,5 +1,5 @@
 // Minimal column-major 4x4 matrix helpers (WebGPU/WGSL convention).
-// Projection is zero-to-one depth (WebGPU NDC z ∈ [0,1]), not OpenGL's [-1,1].
+// Projection is zero-to-one depth (WebGPU NDC z in [0,1]), not OpenGL's [-1,1].
 
 export function multiply(a, b) {
   const out = new Float32Array(16);

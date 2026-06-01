@@ -61,7 +61,7 @@ async function main() {
   let depthTexture, depthView;
   function resize() {
     // The ResizeObserver outlives the device, so honor the same running guard frame()
-    // does — once the device is lost, don't touch it (createTexture/writeBuffer would
+    // does - once the device is lost, don't touch it (createTexture/writeBuffer would
     // hit a dead device). See the device.lost handler above.
     if (!running) return;
     const dpr = window.devicePixelRatio || 1;

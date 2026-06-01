@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createClothMesh } from '../public/src/mesh.js';
 
-// Cover the production grid (32) plus a small even and an odd N — greedy coloring
+// Cover the production grid (32) plus a small even and an odd N - greedy coloring
 // is topology-dependent, so a bug can hide at one size and not another.
 const GRIDS = [8, 16, 31, 32];
 
@@ -20,7 +20,7 @@ for (const N of GRIDS) {
   });
 
   // The GPU solver runs all constraints of one color group concurrently and writes
-  // vertex positions without atomics — race-free only if no two constraints in a
+  // vertex positions without atomics - race-free only if no two constraints in a
   // color share a vertex. This is the safety-critical invariant.
   test(`N=${N}: no two constraints in a color share a vertex`, () => {
     let checked = 0;

@@ -1,5 +1,5 @@
 // Predict step (per vertex): store previous position, then either prescribe the
-// driven vertex's position (y = restY + A·sin(ω·t)), integrate free vertices under
+// driven vertex's position (y = restY + A*sin(omega*t)), integrate free vertices under
 // gravity, or leave pinned vertices (invMass 0) untouched.
 
 @group(0) @binding(0) var<storage, read_write> position: array<vec4f>;

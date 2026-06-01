@@ -1,7 +1,7 @@
 // Allocates and uploads all GPU buffers derived from a cloth mesh. New WebGPU
 // buffers are zero-initialized by the spec, so velocity/lambda start at zero.
 
-export const SIM_UNIFORM_SIZE = 48; // Sim struct: 12 × 4 bytes
+export const SIM_UNIFORM_SIZE = 48; // Sim struct: 12 x 4 bytes
 
 export function createSimBuffers(device, mesh, debug = false) {
   const STORAGE = GPUBufferUsage.STORAGE;

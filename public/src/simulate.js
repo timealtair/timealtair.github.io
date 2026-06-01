@@ -2,8 +2,8 @@ import { loadText } from './gpu.js';
 import { SIM_UNIFORM_SIZE } from './buffers.js';
 
 // XPBD cloth solver on the GPU. Each frame is split into `substeps` substeps
-// (small-steps XPBD), and each substep runs: clear λ → predict → solve every
-// color group → finalize velocities.
+// (small-steps XPBD), and each substep runs: clear lambda -> predict -> solve every
+// color group -> finalize velocities.
 
 const WORKGROUP = 256;
 

@@ -5,7 +5,7 @@ struct Sim {
   time: f32,         // accumulated simulation time
   gravityY: f32,     // 0 when gravity disabled, else -g
   amplitude: f32,    // driven-vertex sine amplitude A
-  omega: f32,        // driven-vertex sine angular frequency ω
+  omega: f32,        // driven-vertex sine angular frequency omega
   drivenRestX: f32,
   drivenRestY: f32,
   drivenRestZ: f32,
