@@ -5,11 +5,13 @@
 
 /** @type {Record<string, string>} */
 export const strings = {
+  docTitle: 'Cloth Simulation — WebGPU XPBD',
   gravityLabel: 'Включить гравитацию',
 };
 
-// Fill each [data-i18n="key"] element's text from `strings`. Uses
-// textContent (never innerHTML), so a value can never inject markup.
+// Fill each [data-i18n="key"] element's text (and the document title) from
+// `strings`, via textContent (never innerHTML) so a value cannot inject
+// markup.
 export function applyI18n(root = document) {
   const nodes = root.querySelectorAll('[data-i18n]');
   for (const el of nodes) {
@@ -18,4 +20,5 @@ export function applyI18n(root = document) {
       el.textContent = strings[key];
     }
   }
+  if (strings.docTitle) document.title = strings.docTitle;
 }
