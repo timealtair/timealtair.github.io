@@ -45,10 +45,9 @@ async function main() {
   });
 
   const mesh = createClothMesh(CONFIG.grid, CONFIG.size);
-  const markerCount = mesh.corners.length + 1; // pinned corners + driven vertex
   const buffers = createSimBuffers(device, mesh, DEBUG);
   const sim = await createSimulator(device, mesh, buffers, CONFIG.sim);
-  const renderer = await createRenderer(device, format, markerCount);
+  const renderer = await createRenderer(device, format);
 
   // The canvas fills the window (see css). Size its backing store to the CSS box
   // times devicePixelRatio so rendering stays crisp on HiDPI displays, and keep the
@@ -83,21 +82,6 @@ async function main() {
   resize();
   new ResizeObserver(resize).observe(canvas);
 
-  // Marker uniforms: pinned corners (tag 0 = red) then the driven vertex (tag 1 = cyan).
-  const markerData = new Float32Array(markerCount * 4);
-  mesh.corners.forEach((v, i) => {
-    const [x, y, z] = readVertex(mesh.positions, v);
-    markerData.set([x, y, z, 0], i * 4);
-  });
-  const drivenSlot = mesh.corners.length * 4;
-  markerData[drivenSlot + 0] = mesh.drivenRest[0];
-  markerData[drivenSlot + 2] = mesh.drivenRest[2];
-  markerData[drivenSlot + 3] = 1;
-  const updateMarkers = () => {
-    markerData[drivenSlot + 1] = mesh.drivenRest[1] + CONFIG.sim.amplitude * Math.sin(CONFIG.sim.omega * sim.state.time);
-    device.queue.writeBuffer(renderer.markersBuffer, 0, markerData);
-  };
-
   window.__status = {
     ok: true,
     adapter: adapter.info ? { vendor: adapter.info.vendor, architecture: adapter.info.architecture } : null,
@@ -120,7 +104,6 @@ async function main() {
   function frame() {
     if (!running) return;
     stepSim();
-    updateMarkers();
 
     const encoder = device.createCommandEncoder();
     const pass = encoder.beginRenderPass({
