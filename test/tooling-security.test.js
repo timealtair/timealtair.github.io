@@ -20,6 +20,15 @@ test('downloads are HTTPS-only (no protocol downgrade on redirect)', () => {
   assert.match(lib, /--https-only/);
 });
 
+test('downloads abort a stalled transfer (network timeout)', () => {
+  const lib = read('scripts/lib.sh');
+  // curl and wget both cap connection setup...
+  assert.match(lib, /--connect-timeout/);
+  // ...and abort a no-progress transfer (curl --speed-time, wget read).
+  assert.match(lib, /--speed-time/);
+  assert.match(lib, /--read-timeout/);
+});
+
 test('node tarball checksum uses an exact (non-regex) filename match', () => {
   const wn = read('scripts/with-node.sh');
   assert.match(wn, /awk -v f="\$pkg\.tar\.gz" '\$2 == f/);
