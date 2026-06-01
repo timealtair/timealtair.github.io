@@ -3,8 +3,10 @@ import { loadText } from './gpu.js';
 // Render pipeline that consumes the position buffer as a 16-byte-stride vertex
 // buffer (xyz + pad) and draws the indexed triangle grid with a depth buffer.
 
-export async function createRenderer(device, format, depthFormat = 'depth24plus') {
-  const code = await loadText(new URL('../shaders/render.wgsl', import.meta.url));
+export async function createRenderer(
+  device, format, depthFormat = 'depth24plus') {
+  const code = await loadText(
+    new URL('../shaders/render.wgsl', import.meta.url));
   const module = device.createShaderModule({ code });
 
   const cameraBuffer = device.createBuffer({
@@ -17,11 +19,16 @@ export async function createRenderer(device, format, depthFormat = 'depth24plus'
     vertex: {
       module,
       entryPoint: 'vs',
-      buffers: [{ arrayStride: 16, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }],
+      buffers: [{
+        arrayStride: 16,
+        attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }],
+      }],
     },
     fragment: { module, entryPoint: 'fs', targets: [{ format }] },
     primitive: { topology: 'triangle-list', cullMode: 'none' },
-    depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'less' },
+    depthStencil: {
+      format: depthFormat, depthWriteEnabled: true, depthCompare: 'less',
+    },
   });
 
   const bindGroup = device.createBindGroup({

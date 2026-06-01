@@ -2,8 +2,8 @@ import { loadText } from './gpu.js';
 import { SIM_UNIFORM_SIZE } from './buffers.js';
 
 // XPBD cloth solver on the GPU. Each frame is split into `substeps` substeps
-// (small-steps XPBD), and each substep runs: clear lambda -> predict -> solve every
-// color group -> finalize velocities.
+// (small-steps XPBD), and each substep runs: clear lambda -> predict ->
+// solve every color group -> finalize velocities.
 
 const WORKGROUP = 256;
 
@@ -11,25 +11,41 @@ export async function createSimulator(device, mesh, buffers, config) {
   const dir = new URL('../shaders/', import.meta.url);
   // Inject WORKGROUP_SIZE so the JS dispatch math and the WGSL @workgroup_size
   // derive from one constant.
-  const preamble = `const WORKGROUP_SIZE = ${WORKGROUP}u;\n` + await loadText(new URL('sim_common.wgsl', dir));
+  const preamble = `const WORKGROUP_SIZE = ${WORKGROUP}u;\n` +
+    await loadText(new URL('sim_common.wgsl', dir));
   const moduleFrom = async (file) =>
-    device.createShaderModule({ code: preamble + '\n' + await loadText(new URL(file, dir)) });
+    device.createShaderModule({
+      code: preamble + '\n' + await loadText(new URL(file, dir)),
+    });
   const integrateModule = await moduleFrom('integrate.wgsl');
   const solveModule = await moduleFrom('solve.wgsl');
   const finalizeModule = await moduleFrom('finalize.wgsl');
 
-  const entry = (binding, type) => ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type } });
-  // integrate + finalize share this layout (position, prev, velocity, invMass, sim).
+  const entry = (binding, type) =>
+    ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type } });
+  // integrate + finalize share this layout
+  // (position, prev, velocity, invMass, sim).
   const simLayout = device.createBindGroupLayout({
-    entries: [entry(0, 'storage'), entry(1, 'storage'), entry(2, 'storage'), entry(3, 'read-only-storage'), entry(4, 'uniform')],
+    entries: [
+      entry(0, 'storage'), entry(1, 'storage'), entry(2, 'storage'),
+      entry(3, 'read-only-storage'), entry(4, 'uniform'),
+    ],
   });
   const solveLayout0 = device.createBindGroupLayout({
-    entries: [entry(0, 'storage'), entry(1, 'read-only-storage'), entry(2, 'read-only-storage'), entry(3, 'storage'), entry(4, 'uniform')],
+    entries: [
+      entry(0, 'storage'), entry(1, 'read-only-storage'),
+      entry(2, 'read-only-storage'), entry(3, 'storage'), entry(4, 'uniform'),
+    ],
   });
-  const solveLayout1 = device.createBindGroupLayout({ entries: [entry(0, 'uniform')] });
+  const solveLayout1 = device.createBindGroupLayout({
+    entries: [entry(0, 'uniform')],
+  });
 
   const pipe = (layouts, module) =>
-    device.createComputePipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: layouts }), compute: { module, entryPoint: 'main' } });
+    device.createComputePipeline({
+      layout: device.createPipelineLayout({ bindGroupLayouts: layouts }),
+      compute: { module, entryPoint: 'main' },
+    });
   const integratePipeline = pipe([simLayout], integrateModule);
   const finalizePipeline = pipe([simLayout], finalizeModule);
   const solvePipeline = pipe([solveLayout0, solveLayout1], solveModule);
@@ -55,7 +71,9 @@ export async function createSimulator(device, mesh, buffers, config) {
     ],
   });
   const colorBindGroups = buffers.colorRanges.map((buffer) =>
-    device.createBindGroup({ layout: solveLayout1, entries: [{ binding: 0, resource: { buffer } }] }));
+    device.createBindGroup({
+      layout: solveLayout1, entries: [{ binding: 0, resource: { buffer } }],
+    }));
 
   const state = { time: 0, gravityY: 0 };
 
@@ -73,7 +91,8 @@ export async function createSimulator(device, mesh, buffers, config) {
   uu[10] = mesh.driven;
 
   const vertexGroups = Math.ceil(mesh.vertexCount / WORKGROUP);
-  const colorGroups = mesh.colorRanges.map((r) => Math.max(1, Math.ceil(r.count / WORKGROUP)));
+  const colorGroups = mesh.colorRanges.map(
+    (r) => Math.max(1, Math.ceil(r.count / WORKGROUP)));
 
   function step(dt) {
     const h = dt / config.substeps;

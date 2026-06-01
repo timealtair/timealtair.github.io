@@ -1,14 +1,15 @@
 // Triangulated square grid: NxN vertices lying flat in the XZ plane (y = 0),
-// each cell split into two triangles. Y is "up"/"down" (gravity + driven axis).
+// each cell split into two triangles. Y is "up"/"down" (gravity + driven
+// axis).
 //
 // Single source of truth for cloth topology: vertex positions, render indices,
 // inverse masses (0 = pinned/driven), XPBD distance constraints, and a graph
 // coloring of those constraints so the GPU solver can process each color group
 // without two constraints ever touching the same vertex concurrently.
 //
-// Positions are stored as vec4 per vertex (xyz + padding) so the same buffer is
-// a valid array<vec4f> for the compute solver and a 16-byte-stride vertex buffer
-// for rendering.
+// Positions are stored as vec4 per vertex (xyz + padding) so the same
+// buffer is a valid array<vec4f> for the compute solver and a
+// 16-byte-stride vertex buffer for rendering.
 
 export function createClothMesh(N, size) {
   const half = size / 2;
@@ -31,7 +32,8 @@ export function createClothMesh(N, size) {
   let k = 0;
   for (let r = 0; r < N - 1; r++) {
     for (let c = 0; c < N - 1; c++) {
-      const i0 = r * N + c, i1 = r * N + c + 1, i2 = (r + 1) * N + c, i3 = (r + 1) * N + c + 1;
+      const i0 = r * N + c, i1 = r * N + c + 1;
+      const i2 = (r + 1) * N + c, i3 = (r + 1) * N + c + 1;
       indices[k++] = i0; indices[k++] = i2; indices[k++] = i1;
       indices[k++] = i1; indices[k++] = i2; indices[k++] = i3;
     }
@@ -45,7 +47,8 @@ export function createClothMesh(N, size) {
 
   const drivenRest = readVertex(positions, driven);
 
-  const { constraintData, colorRanges, numConstraints, numColors } = buildConstraints(N, positions);
+  const { constraintData, colorRanges, numConstraints, numColors } =
+    buildConstraints(N, positions);
 
   return {
     N, positions, indices, invMass, corners, driven, drivenRest,
@@ -118,5 +121,7 @@ function buildConstraints(N, positions) {
     start += counts[c];
   }
 
-  return { constraintData, colorRanges, numConstraints: raw.length, numColors };
+  return {
+    constraintData, colorRanges, numConstraints: raw.length, numColors,
+  };
 }

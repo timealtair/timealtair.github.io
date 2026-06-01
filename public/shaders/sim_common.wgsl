@@ -1,5 +1,6 @@
-// Shared simulation uniform, prepended to every compute shader so the layout is
-// defined once. All-scalar (4-byte aligned) to avoid vec3 padding surprises.
+// Shared simulation uniform, prepended to every compute shader so the
+// layout is defined once. All-scalar (4-byte aligned) to avoid vec3
+// padding surprises.
 struct Sim {
   h: f32,            // substep timestep
   time: f32,         // accumulated simulation time

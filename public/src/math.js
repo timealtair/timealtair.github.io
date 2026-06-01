@@ -1,5 +1,6 @@
 // Minimal column-major 4x4 matrix helpers (WebGPU/WGSL convention).
-// Projection is zero-to-one depth (WebGPU NDC z in [0,1]), not OpenGL's [-1,1].
+// Projection is zero-to-one depth (WebGPU NDC z in [0,1]), not OpenGL's
+// [-1,1].
 
 export function multiply(a, b) {
   const out = new Float32Array(16);
@@ -27,11 +28,17 @@ export function perspectiveZO(fovy, aspect, near, far) {
 }
 
 export function lookAt(eye, center, up) {
-  let z0 = eye[0] - center[0], z1 = eye[1] - center[1], z2 = eye[2] - center[2];
+  let z0 = eye[0] - center[0], z1 = eye[1] - center[1];
+  let z2 = eye[2] - center[2];
   let len = 1 / Math.hypot(z0, z1, z2); z0 *= len; z1 *= len; z2 *= len;
-  let x0 = up[1] * z2 - up[2] * z1, x1 = up[2] * z0 - up[0] * z2, x2 = up[0] * z1 - up[1] * z0;
+  let x0 = up[1] * z2 - up[2] * z1, x1 = up[2] * z0 - up[0] * z2;
+  let x2 = up[0] * z1 - up[1] * z0;
   len = Math.hypot(x0, x1, x2);
-  if (len === 0) { x0 = 0; x1 = 0; x2 = 0; } else { len = 1 / len; x0 *= len; x1 *= len; x2 *= len; }
+  if (len === 0) {
+    x0 = 0; x1 = 0; x2 = 0;
+  } else {
+    len = 1 / len; x0 *= len; x1 *= len; x2 *= len;
+  }
   const y0 = z1 * x2 - z2 * x1, y1 = z2 * x0 - z0 * x2, y2 = z0 * x1 - z1 * x0;
   return new Float32Array([
     x0, y0, z0, 0,
@@ -46,5 +53,6 @@ export function lookAt(eye, center, up) {
 
 // Combined view-projection for a camera looking at `center` from `eye`.
 export function viewProjection(eye, center, up, fovy, aspect, near, far) {
-  return multiply(perspectiveZO(fovy, aspect, near, far), lookAt(eye, center, up));
+  return multiply(
+    perspectiveZO(fovy, aspect, near, far), lookAt(eye, center, up));
 }
