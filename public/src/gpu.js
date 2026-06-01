@@ -3,6 +3,14 @@
 
 export async function initWebGPU(canvas) {
   if (!navigator.gpu) {
+    // navigator.gpu is gated on a secure context, so an insecure origin (a LAN IP or
+    // hostname over plain http://, or file://) hides it even in a WebGPU-capable browser.
+    // Distinguish that remediable case from a browser that genuinely lacks WebGPU.
+    if (!window.isSecureContext) {
+      throw new Error('WebGPU needs a secure context. Open this page via http://localhost ' +
+        'or http://127.0.0.1, or serve it over HTTPS (a LAN IP/hostname over plain http://, ' +
+        'or file://, will not work).');
+    }
     throw new Error('WebGPU is not supported by this browser (navigator.gpu is missing).');
   }
   let adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
