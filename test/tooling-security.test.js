@@ -27,6 +27,8 @@ test('downloads abort a stalled transfer (network timeout)', () => {
   // ...and abort a no-progress transfer (curl --speed-time, wget read).
   assert.match(lib, /--speed-time/);
   assert.match(lib, /--read-timeout/);
+  // wget retries are capped so a stall cannot loop ~20x (default --tries).
+  assert.match(lib, /--tries=/);
 });
 
 test('node tarball checksum uses an exact (non-regex) filename match', () => {
