@@ -35,3 +35,19 @@ test('debug read-back surface and COPY_SRC are gated behind the ?debug flag', ()
   // The read-back-enabling buffer usage must be coupled to the same debug flag.
   assert.match(read('src/buffers.js'), /debug \? GPUBufferUsage\.COPY_SRC/);
 });
+
+test('resize() honors the running guard so it never touches a lost GPU device', () => {
+  const main = read('src/main.js');
+  // The device-loss handler clears `running` precisely to stop operating on a dead device.
+  assert.match(main, /device\.lost\.then[\s\S]*?running = false/, 'device.lost must clear running');
+  // resize() is driven by a ResizeObserver that outlives the device, so it must early-return
+  // on !running BEFORE any device access (limits/createTexture/writeBuffer), exactly as frame()
+  // does — otherwise a resize after device loss calls into a dead device.
+  const m = main.match(/function resize\(\)\s*\{([\s\S]*?)\n  \}/);
+  assert.ok(m, 'resize() function not found');
+  const code = m[1].replace(/\/\/.*$/gm, ''); // ignore comment prose when locating real code
+  const guardIdx = code.search(/if \(!running\)\s*return/);
+  const deviceIdx = code.search(/device\./);
+  assert.ok(guardIdx !== -1, 'resize() must early-return on !running');
+  assert.ok(deviceIdx !== -1 && guardIdx < deviceIdx, 'the !running guard must precede device access in resize()');
+});
