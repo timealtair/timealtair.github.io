@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, rmSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync, rmSync, mkdirSync, existsSync }
+  from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -20,7 +21,9 @@ test('downloads are HTTPS-only (no protocol downgrade on redirect)', () => {
 });
 
 test('node tarball checksum uses an exact (non-regex) filename match', () => {
-  assert.match(read('scripts/with-node.sh'), /awk -v f="\$pkg\.tar\.gz"/);
+  const wn = read('scripts/with-node.sh');
+  assert.match(wn, /awk -v f="\$pkg\.tar\.gz" '\$2 == f/);
+  assert.doesNotMatch(wn, /\$2 ~ f/);
 });
 
 test('cloudflared is version-pinned and checksum-verified before exec', () => {
@@ -28,8 +31,11 @@ test('cloudflared is version-pinned and checksum-verified before exec', () => {
   assert.doesNotMatch(bg, /latest\/download/,
     'must pin a version, not latest/download');
   assert.match(bg, /CF_VERSION=/);
-  assert.match(bg, /cf_expected/);
-  assert.match(bg, /sha256_of/);
+  // the download path verifies before the atomic move...
+  assert.match(bg, /sha256_of "\$tmp".*!= "\$want"/);
+  // ...and the cached binary is re-verified against the pin on use.
+  assert.match(bg,
+    /-x "\$LOCAL\/bin\/cloudflared"[\s\S]{0,80}sha256_of "\$LOCAL\/bin/);
 });
 
 test('dep install ignores lifecycle scripts and requires the lockfile', () => {
@@ -49,7 +55,34 @@ test('devDependencies are exact-pinned (no caret/range)', () => {
 test('stop validates the pid is ours before a process-group kill', () => {
   const bg = read('scripts/serve-bg.sh');
   assert.match(bg, /\/proc\/\$pid\/cmdline/);
+  assert.match(bg, /grep -qF/);
   assert.match(bg, /chmod 600/);
+});
+
+/** @param {number} pid @returns {boolean} */
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+test('stop refuses to group-kill a foreign pid', async (t) => {
+  const pidfile = join(root, '.local', 'serve.pid');
+  if (existsSync(pidfile)) { t.skip('a server is running'); return; }
+  mkdirSync(join(root, '.local'), { recursive: true });
+  const victim = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1e9)']);
+  await new Promise((r) => victim.once('spawn', () => r(undefined)));
+  writeFileSync(pidfile, String(victim.pid));
+  t.after(() => {
+    victim.kill('SIGKILL');
+    rmSync(pidfile, { force: true });
+  });
+  spawnSync('sh', [join(root, 'scripts', 'serve-bg.sh'), 'stop']);
+  assert.ok(victim.pid !== undefined && alive(victim.pid),
+    'a foreign pid (cmdline lacks serve.mjs) must survive make stop');
 });
 
 test('the public tunnel prints an exposure warning', () => {

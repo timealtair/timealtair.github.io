@@ -139,10 +139,12 @@ stop_one() { # pidfile label cmdline-pattern
       if [ -r "$cl" ]; then
         # Only group-kill if the pid is still our program -- guards against
         # PID reuse and a tampered (group-writable) pidfile.
-        if tr '\0' ' ' < "$cl" | grep -q "$3"; then
+        if tr '\0' ' ' < "$cl" | grep -qF -- "$3"; then
           kill -TERM -- "-$pid" 2>/dev/null \
             || kill -TERM "$pid" 2>/dev/null || true
           echo "stopped $2 (pid $pid)"
+        else
+          echo "$2: pid $pid is not ours (stale pidfile); not killing" >&2
         fi
       else
         kill -TERM "$pid" 2>/dev/null || true
@@ -166,8 +168,8 @@ case "${1:-}" in
   dev) start_server ;;
   tunnel) start_server; start_tunnel ;;
   stop)
-    stop_one "$TUNNEL_PID" tunnel cloudflared
-    stop_one "$SERVE_PID" server serve.mjs
+    stop_one "$TUNNEL_PID" tunnel "cloudflared tunnel"
+    stop_one "$SERVE_PID" server "scripts/serve.mjs"
     ;;
   logs) show_logs ;;
   *) echo "usage: serve-bg.sh {dev|tunnel|stop|logs}" >&2; exit 2 ;;
