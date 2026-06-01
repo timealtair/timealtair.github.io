@@ -9,8 +9,8 @@
 // /help block exactly as git would (config-aware) -- else a routine editor
 // commit whose "# Changes to be committed" paths exceed 79 cols is wrongly
 // rejected. Accepted residue (matches git's cleanup ambiguity, --no-verify to
-// skip): a '#'-led or literal-scissors line typed into a `git commit -m`
-// message is not checked, since -m keeps such lines ("whitespace" cleanup).
+// skip): a '#'-led or literal-scissors line typed into a `git commit -m`/`-F`
+// message is not checked (-m/-F keep such lines under "whitespace" cleanup).
 import { readFileSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { checkText } from './lintcore.mjs';
