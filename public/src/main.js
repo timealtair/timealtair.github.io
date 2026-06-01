@@ -5,6 +5,7 @@ import { createSimulator } from './simulate.js';
 import { createRenderer } from './render.js';
 import { viewProjection } from './math.js';
 import { clampInt } from './util.js';
+import { applyI18n } from './i18n.js';
 
 const CONFIG = {
   grid: 32,
@@ -17,6 +18,9 @@ const CONFIG = {
 const canvas = document.getElementById('gpu-canvas');
 const messageEl = document.getElementById('message');
 window.__status = { ok: false };
+
+// Localized UI text lives in i18n.js (keeps the rest of the tree ASCII).
+applyI18n();
 
 function showMessage(text) { messageEl.hidden = false; messageEl.textContent = text; }
 
@@ -89,7 +93,7 @@ async function main() {
     corners: mesh.corners, driven: mesh.driven, frame: 0, time: 0, gravityOn: false,
   };
 
-  // "Включить гравитацию" checkbox toggles the downward gravity force.
+  // The gravity checkbox toggles the downward gravity force.
   const gravityCheckbox = document.getElementById('gravity');
   const applyGravity = () => {
     sim.setGravity(gravityCheckbox.checked);

@@ -5,14 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <title>Cloth Simulation — WebGPU XPBD</title>
+  <title>Cloth Simulation - WebGPU XPBD</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <canvas id="gpu-canvas"></canvas>
   <div id="ui">
-    <label><input type="checkbox" id="gravity"> Включить гравитацию</label>
+    <label>
+      <input type="checkbox" id="gravity">
+      <span data-i18n="gravityLabel"></span>
+    </label>
   </div>
   <div id="message" hidden></div>
   <script type="module" src="src/main.js"></script>
