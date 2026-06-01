@@ -114,7 +114,9 @@ function log(req, code) {
 server.maxConnections = 256;
 server.requestTimeout = 15000;
 server.headersTimeout = 10000;
-server.keepAliveTimeout = 5000;
+// Above cloudflared's ~90s upstream keep-alive so the origin never closes a
+// socket the tunnel still deems usable (avoids intermittent 502 races).
+server.keepAliveTimeout = 100000;
 server.maxRequestsPerSocket = 100;
 // headersTimeout/requestTimeout are only enforced on this sweep, so keep it
 // short enough that slow-header sockets are actually cut near their nominal.
