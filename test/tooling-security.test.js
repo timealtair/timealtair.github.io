@@ -29,3 +29,17 @@ test('cloudflared is version-pinned and checksum-verified before exec', () => {
   assert.match(bg, /cf_expected/);
   assert.match(bg, /sha256_of/);
 });
+
+test('dep install ignores lifecycle scripts and requires the lockfile', () => {
+  const ed = read('scripts/ensure-deps.sh');
+  assert.match(ed, /npm ci[^\n]*--ignore-scripts/);
+  assert.doesNotMatch(ed, /npm install/);
+  assert.match(ed, /package-lock\.json/);
+});
+
+test('devDependencies are exact-pinned (no caret/range)', () => {
+  const pkg = JSON.parse(read('package.json'));
+  for (const [name, spec] of Object.entries(pkg.devDependencies || {})) {
+    assert.match(String(spec), /^\d+\.\d+\.\d+$/, `${name} must be exact`);
+  }
+});

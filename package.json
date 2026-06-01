@@ -13,8 +13,8 @@
     "dev-serv": "make dev-serv"
   },
   "devDependencies": {
-    "@types/node": "^25.9.1",
-    "@webgpu/types": "^0.1.70",
-    "typescript": "^6.0.3"
+    "@types/node": "25.9.1",
+    "@webgpu/types": "0.1.70",
+    "typescript": "6.0.3"
   }
 }
