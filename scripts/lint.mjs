@@ -53,9 +53,8 @@ for (const file of files) {
     problems.push(`${rel}: could not read file`);
     continue;
   }
-  for (const v of checkText(text, { maxCols: MAX_COLS, ascii: asciiOk })) {
-    const at = v.col === null ? `${v.line}` : `${v.line}:${v.col}`;
-    problems.push(`${rel}:${at}: ${v.message}`);
+  for (const v of checkText(text, { ascii: asciiOk })) {
+    problems.push(`${rel}:${v.location}: ${v.message}`);
   }
 }
 
