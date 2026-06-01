@@ -1,17 +1,18 @@
-// Commit-message gate. Enforces the repo-wide rule on every line of the
-// commit message -- no line wider than 79 columns (Unicode code points) and
-// ASCII only -- reusing the same checkText as the source linter. Invoked by
-// the commit-msg hook with the path to the proposed message file ($1); exits
-// non-zero (aborting the commit) and prints each offending line.
+// Commit-message gate. Enforces the repo rule -- every stored line <=79
+// columns (Unicode code points) and ASCII only -- reusing checkText. The
+// commit-msg hook passes the proposed message file ($1); a violation exits
+// non-zero and aborts the commit.
 //
-// Only git's "--verbose" diff is ignored: everything from the "# ... >8 ..."
-// scissors line onward is the diff git appends for review and never stores,
-// so it is cut before checking. Every other line IS checked, including lines
-// starting with '#' -- git keeps those verbatim under the default
-// `git commit -m`/`-F` "whitespace" cleanup, so they must be validated. (The
-// scissors match assumes git's default '#' comment char.) Bypass any single
-// check with `git commit --no-verify`.
+// git hands the hook the message BEFORE cleanup, so reproduce git's cleanup
+// first: cut the "--verbose" diff (from the "# ... >8 ..." scissors line,
+// never stored), then `git stripspace --strip-comments` to drop git's comment
+// /help block exactly as git would (config-aware) -- else a routine editor
+// commit whose "# Changes to be committed" paths exceed 79 cols is wrongly
+// rejected. Accepted residue (matches git's cleanup ambiguity, --no-verify to
+// skip): a '#'-led or literal-scissors line typed into a `git commit -m`
+// message is not checked, since -m keeps such lines ("whitespace" cleanup).
 import { readFileSync, statSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { checkText } from './lintcore.mjs';
 
 const MAX_BYTES = 1024 * 1024; // no real message is this big; guards OOM
@@ -36,14 +37,25 @@ try {
   fail(`cannot read message file ${path}`);
 }
 
-// Drop git's --verbose diff (everything past the scissors); check the rest.
-const kept = [];
+// Cut the --verbose diff (everything from the scissors line on).
+let body = '';
 for (const line of raw.split('\n')) {
   if (SCISSORS.test(line)) break;
-  kept.push(line);
+  body += line + '\n';
 }
 
-const violations = checkText(kept.join('\n'));
+// Drop comment/help lines the way git's default cleanup does (config-aware),
+// so we lint only what git will store. Fall back to a literal '#' strip if
+// git is somehow unavailable -- the gate must never depend on the network.
+let cleaned;
+try {
+  cleaned = execFileSync('git', ['stripspace', '--strip-comments'],
+    { input: body, encoding: 'utf8', timeout: 5000, maxBuffer: 4 << 20 });
+} catch {
+  cleaned = body.split('\n').filter((l) => !l.startsWith('#')).join('\n');
+}
+
+const violations = checkText(cleaned);
 if (violations.length) {
   console.error('commit message rejected (rule: <=79 cols, ASCII only):');
   for (const v of violations) {

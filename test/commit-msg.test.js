@@ -9,7 +9,9 @@ import { fileURLToPath } from 'node:url';
 // Drive the real commit-msg gate (scripts/check-commit-msg.mjs) the way the
 // hook does -- node script <message-file> -- and assert exit codes:
 //   0 = accept, 1 = reject (non-compliant), 2 = operational error.
-// Fixtures live under gitignored .local so they never show in git status.
+// The gate reproduces git's cleanup (cut the --verbose diff, strip comment
+// lines) before checking, so it lints only what git will STORE. Fixtures live
+// under gitignored .local so they never show in git status.
 const root = fileURLToPath(new URL('../', import.meta.url));
 const script = join(root, 'scripts', 'check-commit-msg.mjs');
 mkdirSync(join(root, '.local'), { recursive: true });
@@ -50,27 +52,33 @@ test('accepts a 79-col line but rejects 80', () => {
   assert.match(r.out, /80 cols/);
 });
 
-test('rejects a non-ASCII line', () => {
+test('rejects a non-ASCII author line', () => {
   const r = run('Touch up the caf' + ACCENT + ' menu\n');
   assert.equal(r.status, 1);
   assert.match(r.out, /non-ASCII/);
 });
 
-// Regression: '#'-prefixed lines must be checked -- git keeps them verbatim
-// under -m/-F (whitespace) cleanup, so they must not bypass the gate.
-test('a #-prefixed over-length line does not bypass the gate', () => {
-  assert.equal(run('# ' + 'a'.repeat(80) + '\n').status, 1);
+// Regression (round-2): git appends its own '#' help/status block (deep
+// paths, long branch names) to editor commits and strips it before storing,
+// so the gate must reproduce that cleanup and ACCEPT such a commit, not
+// reject it on git's own over-length comment lines.
+test('accepts an editor commit whose # help block exceeds 79 cols', () => {
+  const help = '# On branch master\n# Changes to be committed:\n'
+    + '#\tnew file:   ' + 'a/'.repeat(45) + 'file.js\n';
+  const r = run('Add a thing\n\n' + help);
+  assert.equal(r.status, 0, r.out);
 });
 
-test('a #-prefixed non-ASCII line does not bypass the gate', () => {
-  assert.equal(run('# caf' + ACCENT + ' note\n').status, 1);
+test('strips comment lines like git (a #-led line is not linted)', () => {
+  assert.equal(run('Subject\n# ' + 'q'.repeat(90) + '\n').status, 0);
 });
 
 // The --verbose diff (everything past the scissors line) is git's own and is
-// never stored, so it must stay ignored.
-test('ignores content past the --verbose scissors line', () => {
-  const body = 'Fine subject\n\n# ------ >8 ------\n' + 'x'.repeat(200) + '\n';
-  assert.equal(run(body).status, 0);
+// never stored, so it must stay ignored even when its lines are long.
+test('ignores the --verbose diff below the scissors line', () => {
+  const v = 'Fix a thing\n\n# ------ >8 ------\ndiff --git a/x b/x\n+'
+    + 'z'.repeat(120) + '\n';
+  assert.equal(run(v).status, 0);
 });
 
 // Regression: a non-regular file (size 0, unbounded read) must be rejected
