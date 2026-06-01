@@ -6,7 +6,7 @@
 .DEFAULT_GOAL := help
 NODE := sh scripts/with-node.sh
 
-.PHONY: help serve dev-serv logs stop lint type test check
+.PHONY: help serve dev-serv logs stop lint type test check hooks
 
 help: ## List available targets
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  make %-10s %s\n", $$1, $$2}'
@@ -34,3 +34,7 @@ test: ## Run the unit test suite
 	@$(NODE) node --test 'test/**/*.test.js'
 
 check: lint test type ## Run lint + test + type (the full gate)
+
+hooks: ## Install the git pre-commit hook (runs make check)
+	@install -m 0755 scripts/git-hooks/pre-commit "$$(git rev-parse --git-path hooks)/pre-commit"
+	@echo "pre-commit hook installed (runs: make check)"

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Pre-commit hook: run the full gate (lint + test + type) before each commit.
+# Installed by `make hooks`. Bypass in an emergency with `git commit
+# --no-verify`.
+exec make check
