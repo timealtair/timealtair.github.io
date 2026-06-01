@@ -6,7 +6,7 @@
 .DEFAULT_GOAL := help
 NODE := sh scripts/with-node.sh
 
-.PHONY: help serve dev-serv logs stop test
+.PHONY: help serve dev-serv logs stop lint test
 
 help: ## List available targets
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  make %-10s %s\n", $$1, $$2}'
@@ -22,6 +22,9 @@ logs: ## Show recent server + tunnel logs
 
 stop: ## Stop the background server and tunnel
 	@sh scripts/serve-bg.sh stop
+
+lint: ## Check line width (<=79 cols) and ASCII-only
+	@$(NODE) node scripts/lint.mjs
 
 test: ## Run the unit test suite
 	@$(NODE) node --test 'test/**/*.test.js'
