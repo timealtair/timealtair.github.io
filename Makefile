@@ -9,7 +9,7 @@ NODE := sh scripts/with-node.sh
 .PHONY: help serve dev-serv logs stop test
 
 help: ## List available targets
-	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  make %-9s %s\n", $$1, $$2}'
+	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  make %-10s %s\n", $$1, $$2}'
 
 serve: ## Local server + cloudflared tunnel; prints the public URL
 	@sh scripts/serve-bg.sh tunnel

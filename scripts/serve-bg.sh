@@ -13,27 +13,34 @@ SERVE_PID="$LOCAL/serve.pid"
 TUNNEL_LOG="$LOCAL/tunnel.log"
 TUNNEL_PID="$LOCAL/tunnel.pid"
 mkdir -p "$LOCAL"
+. "$REPO/scripts/lib.sh"
 
 alive() { [ -f "$1" ] && kill -0 "$(cat "$1")" 2>/dev/null; }
 
-fetch() {
-  if command -v curl >/dev/null 2>&1; then
-    curl -fsSL "$1" -o "$2"
-  else
-    wget -qO "$2" "$1"
-  fi
+# spawn LOGFILE PIDFILE CMD... -- run CMD fully detached (setsid + closed
+# stdin), logging to LOGFILE and recording its pid in PIDFILE.
+spawn() {
+  lf=$1
+  pf=$2
+  shift 2
+  : > "$lf"
+  setsid "$@" >> "$lf" 2>&1 < /dev/null &
+  echo $! > "$pf"
 }
 
-wait_ready() { # logfile pattern pidfile label
+# wait_for LOGFILE PATTERN PIDFILE LABEL -- poll LOGFILE until PATTERN matches
+# (echoing the first match) or the process dies / a timeout elapses.
+wait_for() {
   i=0
-  while [ "$i" -lt 100 ]; do
+  while [ "$i" -lt 150 ]; do
     if ! alive "$3"; then
       echo "$4 failed to start:" >&2
       sed 's/^/  /' "$1" >&2 2>/dev/null || true
       exit 1
     fi
-    grep -q "$2" "$1" 2>/dev/null && return 0
-    sleep 0.1
+    m=$(grep -m1 -oE "$2" "$1" 2>/dev/null || true)
+    if [ -n "$m" ]; then printf '%s\n' "$m"; return 0; fi
+    sleep 0.2
     i=$((i + 1))
   done
   echo "$4: timed out waiting for readiness" >&2
@@ -45,12 +52,10 @@ start_server() {
     echo "server already running (pid $(cat "$SERVE_PID"))"
     return 0
   fi
-  : > "$SERVE_LOG"
-  setsid sh -c 'exec sh "$1" node "$2"' sh \
-    "$REPO/scripts/with-node.sh" "$REPO/scripts/serve.mjs" \
-    >> "$SERVE_LOG" 2>&1 < /dev/null &
-  echo $! > "$SERVE_PID"
-  wait_ready "$SERVE_LOG" "serving at" "$SERVE_PID" "server"
+  spawn "$SERVE_LOG" "$SERVE_PID" \
+    sh "$REPO/scripts/with-node.sh" node "$REPO/scripts/serve.mjs"
+  wait_for "$SERVE_LOG" 'serving at http://[^ ]+' "$SERVE_PID" server \
+    >/dev/null
   echo "serving at http://127.0.0.1:$PORT/"
 }
 
@@ -64,11 +69,10 @@ find_cloudflared() {
   if [ -x "$HOME/.tools/cloudflared" ]; then
     echo "$HOME/.tools/cloudflared"; return 0
   fi
-  arch=$(uname -m)
-  case "$arch" in
+  case "$(uname -m)" in
     x86_64) a=amd64 ;;
     aarch64 | arm64) a=arm64 ;;
-    *) echo "cloudflared: unsupported arch $arch" >&2; exit 1 ;;
+    *) echo "cloudflared: unsupported arch $(uname -m)" >&2; exit 1 ;;
   esac
   mkdir -p "$LOCAL/bin"
   base="https://github.com/cloudflare/cloudflared/releases/latest/download"
@@ -80,37 +84,16 @@ find_cloudflared() {
 
 start_tunnel() {
   cf=$(find_cloudflared)
-  if alive "$TUNNEL_PID"; then
-    echo "tunnel already running (pid $(cat "$TUNNEL_PID"))"
-  else
-    : > "$TUNNEL_LOG"
-    setsid sh -c \
-      'exec "$1" tunnel --url "http://127.0.0.1:$2" --no-autoupdate' \
-      sh "$cf" "$PORT" >> "$TUNNEL_LOG" 2>&1 < /dev/null &
-    echo $! > "$TUNNEL_PID"
+  if ! alive "$TUNNEL_PID"; then
+    spawn "$TUNNEL_LOG" "$TUNNEL_PID" \
+      "$cf" tunnel --url "http://127.0.0.1:$PORT" --no-autoupdate
   fi
-  url=""
-  i=0
-  while [ "$i" -lt 150 ]; do
-    if ! alive "$TUNNEL_PID"; then
-      echo "tunnel failed to start:" >&2
-      sed 's/^/  /' "$TUNNEL_LOG" >&2 2>/dev/null || true
-      exit 1
-    fi
-    url=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' \
-      "$TUNNEL_LOG" | head -n1 || true)
-    [ -n "$url" ] && break
-    sleep 0.2
-    i=$((i + 1))
-  done
-  if [ -n "$url" ]; then
-    echo "public URL: $url"
-  else
-    echo "tunnel: public URL not ready yet; run: make logs" >&2
-  fi
+  url=$(wait_for "$TUNNEL_LOG" \
+    'https://[a-z0-9-]+\.trycloudflare\.com' "$TUNNEL_PID" tunnel)
+  echo "public URL: $url"
 }
 
-stop_one() { # pidfile label
+stop_one() {
   if [ -f "$1" ]; then
     pid=$(cat "$1" 2>/dev/null || true)
     if [ -n "${pid:-}" ] && kill -0 "$pid" 2>/dev/null; then

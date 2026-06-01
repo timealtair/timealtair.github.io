@@ -1,8 +1,8 @@
 #!/bin/sh
-# Ensure a usable Node (>=18) is on PATH, bootstrapping a pinned one into
-# ./.local/ when the box has none, then exec the given command. Every
-# Node-using Makefile target funnels through here so the toolchain
-# self-installs on a bare "gpu namespace" with nothing preinstalled.
+# Ensure a usable Node (>=18) is on PATH -- preferring one already on the box,
+# else bootstrapping a pinned one into ./.local/ -- then exec the given
+# command. Every Node-using Makefile target funnels through here so the
+# toolchain self-installs on a bare "gpu namespace" with nothing preinstalled.
 set -eu
 
 REPO=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -12,14 +12,11 @@ NODE_VERSION="v22.22.3"
 # Keep npm + puppeteer caches inside the repo, never in $HOME.
 export npm_config_cache="$LOCAL/npm-cache"
 export PUPPETEER_CACHE_DIR="$LOCAL/puppeteer"
+. "$REPO/scripts/lib.sh"
 
-node_major() {
-  node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0
-}
-
-usable_path_node() {
-  command -v node >/dev/null 2>&1 || return 1
-  [ "$(node_major)" -ge 18 ] 2>/dev/null
+node_ok() {
+  v=$("$1" -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)
+  [ "$v" -ge 18 ] 2>/dev/null
 }
 
 sha256_of() {
@@ -30,20 +27,11 @@ sha256_of() {
   fi
 }
 
-fetch() {
-  if command -v curl >/dev/null 2>&1; then
-    curl -fsSL "$1" -o "$2"
-  else
-    wget -qO "$2" "$1"
-  fi
-}
-
 bootstrap_node() {
-  arch=$(uname -m)
-  case "$arch" in
+  case "$(uname -m)" in
     x86_64) arch=x64 ;;
     aarch64 | arm64) arch=arm64 ;;
-    *) echo "with-node: unsupported arch $arch" >&2; exit 1 ;;
+    *) echo "with-node: unsupported arch $(uname -m)" >&2; exit 1 ;;
   esac
   base="https://nodejs.org/dist/$NODE_VERSION"
   pkg="node-$NODE_VERSION-linux-$arch"
@@ -66,14 +54,21 @@ bootstrap_node() {
   rm -f "$tarball" "$sums"
 }
 
+# Resolution ladder (mirrors serve-bg.sh's find_cloudflared): a node already
+# bootstrapped into .local, then PATH, then the portable ~/.tools install,
+# else download. bootstrap_node runs in this shell so its exit aborts cleanly.
+TOOLS_NODE="$HOME/.tools/node-current/bin"
 if [ -x "$LOCAL/node/bin/node" ]; then
-  PATH="$LOCAL/node/bin:$PATH"
-elif usable_path_node; then
-  :
+  NODE_BIN="$LOCAL/node/bin"
+elif command -v node >/dev/null 2>&1 && node_ok node; then
+  NODE_BIN=$(dirname "$(command -v node)")
+elif [ -x "$TOOLS_NODE/node" ] && node_ok "$TOOLS_NODE/node"; then
+  NODE_BIN="$TOOLS_NODE"
 else
   bootstrap_node
-  PATH="$LOCAL/node/bin:$PATH"
+  NODE_BIN="$LOCAL/node/bin"
 fi
-export PATH
 
+PATH="$NODE_BIN:$PATH"
+export PATH
 exec "$@"

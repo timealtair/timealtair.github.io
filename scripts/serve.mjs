@@ -78,15 +78,13 @@ const server = createServer(async (req, res) => {
 
   try {
     let target = full;
-    let info = await stat(target);
-    if (info.isDirectory()) {
+    if ((await stat(target)).isDirectory()) {
       target = join(target, 'index.html');
-      info = await stat(target);
     }
     const body = await readFile(target);
     const type = MIME[extname(target).toLowerCase()] ||
       'application/octet-stream';
-    head(200, type, info.size);
+    head(200, type, body.length);
     res.end(req.method === 'HEAD' ? undefined : body);
     log(req, 200);
   } catch {
