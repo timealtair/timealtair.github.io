@@ -102,17 +102,13 @@ install_cloudflared() {
 }
 
 find_cloudflared() {
-  # A binary we bootstrapped is re-verified on every use (the cache dir is
-  # otherwise trusted only as much as its filesystem perms).
+  # cloudflared is rarely preinstalled and opens a PUBLIC tunnel, so always
+  # use the pinned, checksum-verified binary in .local -- never an unverified
+  # one from PATH/~/.tools. Reuse the cached copy while its hash matches the
+  # pin; otherwise (re)install. Idempotent.
   if [ -x "$LOCAL/bin/cloudflared" ] \
      && [ "$(sha256_of "$LOCAL/bin/cloudflared")" = "$(cf_expected)" ]; then
     echo "$LOCAL/bin/cloudflared"; return 0
-  fi
-  if command -v cloudflared >/dev/null 2>&1; then
-    command -v cloudflared; return 0
-  fi
-  if [ -x "$HOME/.tools/cloudflared" ]; then
-    echo "$HOME/.tools/cloudflared"; return 0
   fi
   install_cloudflared
   echo "$LOCAL/bin/cloudflared"

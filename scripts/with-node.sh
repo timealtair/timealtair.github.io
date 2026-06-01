@@ -46,16 +46,15 @@ bootstrap_node() {
   rm -f "$tarball" "$sums"
 }
 
-# Resolution ladder (mirrors serve-bg.sh's find_cloudflared): a node already
-# bootstrapped into .local, then PATH, then the portable ~/.tools install,
-# else download. bootstrap_node runs in this shell so its exit aborts cleanly.
-TOOLS_NODE="$HOME/.tools/node-current/bin"
+# Resolution: a node already bootstrapped into .local, then a usable node
+# (>=18) already on PATH, else download+verify a pinned one into .local.
+# Never depends on a tool at a fixed preinstalled location (e.g. ~/.tools),
+# which a clean machine lacks. bootstrap_node runs in this shell so its exit
+# aborts cleanly.
 if [ -x "$LOCAL/node/bin/node" ]; then
   NODE_BIN="$LOCAL/node/bin"
 elif command -v node >/dev/null 2>&1 && node_ok node; then
   NODE_BIN=$(dirname "$(command -v node)")
-elif [ -x "$TOOLS_NODE/node" ] && node_ok "$TOOLS_NODE/node"; then
-  NODE_BIN="$TOOLS_NODE"
 else
   bootstrap_node
   NODE_BIN="$LOCAL/node/bin"

@@ -24,6 +24,8 @@ test('node tarball checksum uses an exact (non-regex) filename match', () => {
   const wn = read('scripts/with-node.sh');
   assert.match(wn, /awk -v f="\$pkg\.tar\.gz" '\$2 == f/);
   assert.doesNotMatch(wn, /\$2 ~ f/);
+  // self-bootstraps; never sources node from a fixed preinstalled location.
+  assert.doesNotMatch(wn, /\.tools\/node/);
 });
 
 test('cloudflared is version-pinned and checksum-verified before exec', () => {
@@ -36,6 +38,10 @@ test('cloudflared is version-pinned and checksum-verified before exec', () => {
   // ...and the cached binary is re-verified against the pin on use.
   assert.match(bg,
     /-x "\$LOCAL\/bin\/cloudflared"[\s\S]{0,80}sha256_of "\$LOCAL\/bin/);
+  // every cloudflared is the verified .local copy -- no unverified PATH or
+  // ~/.tools fallback.
+  assert.doesNotMatch(bg, /command -v cloudflared/);
+  assert.doesNotMatch(bg, /\.tools\/cloudflared/);
 });
 
 test('dep install ignores lifecycle scripts and requires the lockfile', () => {
