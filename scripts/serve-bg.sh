@@ -8,6 +8,11 @@ REPO=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 LOCAL="$REPO/.local"
 PORT="${PORT:-8000}"
 export PORT
+# Never let an inherited SERVE_ROOT/HOST widen what these targets expose: the
+# tunnel needs only loopback, and the docroot is always public/.
+unset SERVE_ROOT
+HOST=127.0.0.1
+export HOST
 SERVE_LOG="$LOCAL/serve.log"
 SERVE_PID="$LOCAL/serve.pid"
 TUNNEL_LOG="$LOCAL/tunnel.log"

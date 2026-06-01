@@ -11,7 +11,9 @@ const ROOT = process.env.SERVE_ROOT
   : resolve(fileURLToPath(new URL('../public/', import.meta.url)));
 const ROOT_REAL = await realpath(ROOT);
 const HOST = process.env.HOST || '127.0.0.1';
-const PORT = Number(process.env.PORT) || 8000;
+const PORT = process.env.PORT !== undefined
+  ? Number(process.env.PORT)
+  : 8000;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -78,18 +80,23 @@ const server = createServer(async (req, res) => {
   }
 
   try {
-    let target = lexical;
-    if ((await stat(target)).isDirectory()) {
-      target = join(target, 'index.html');
-    }
-    // Real-path containment: a symlink inside ROOT must not escape it.
-    const real = await realpath(target);
+    // Resolve symlinks up front, then stat/read ONLY the canonical path so
+    // the containment check and the read observe the same object (a symlink
+    // swapped after the check cannot be followed -- no TOCTOU).
+    let real = await realpath(lexical);
     if (real !== ROOT_REAL && !real.startsWith(ROOT_REAL + sep)) {
       fail(403, 'Forbidden');
       return;
     }
-    const body = await readFile(target);
-    const type = MIME[extname(target).toLowerCase()] ||
+    if ((await stat(real)).isDirectory()) {
+      real = await realpath(join(real, 'index.html'));
+      if (real !== ROOT_REAL && !real.startsWith(ROOT_REAL + sep)) {
+        fail(403, 'Forbidden');
+        return;
+      }
+    }
+    const body = await readFile(real);
+    const type = MIME[extname(real).toLowerCase()] ||
       'application/octet-stream';
     head(200, type, body.length);
     res.end(req.method === 'HEAD' ? undefined : body);
@@ -109,8 +116,13 @@ server.requestTimeout = 15000;
 server.headersTimeout = 10000;
 server.keepAliveTimeout = 5000;
 server.maxRequestsPerSocket = 100;
+// headersTimeout/requestTimeout are only enforced on this sweep, so keep it
+// short enough that slow-header sockets are actually cut near their nominal.
+server.connectionsCheckingInterval = 2000;
 
 server.listen(PORT, HOST, () => {
+  const addr = server.address();
+  const port = typeof addr === 'object' && addr ? addr.port : PORT;
   console.log(`serving ${ROOT}`);
-  console.log(`serving at http://${HOST}:${PORT}/`);
+  console.log(`serving at http://${HOST}:${port}/`);
 });
