@@ -2,11 +2,14 @@
 // step -- ships as plain JS. Binds 127.0.0.1 (a secure context for WebGPU);
 // `make serve` layers a cloudflared tunnel on top for public access.
 import { createServer } from 'node:http';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, stat, realpath } from 'node:fs/promises';
 import { resolve, join, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = resolve(fileURLToPath(new URL('../public/', import.meta.url)));
+const ROOT = process.env.SERVE_ROOT
+  ? resolve(process.env.SERVE_ROOT)
+  : resolve(fileURLToPath(new URL('../public/', import.meta.url)));
+const ROOT_REAL = await realpath(ROOT);
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT) || 8000;
 
@@ -39,21 +42,13 @@ function safeDecode(s) {
   return null;
 }
 
-// Map a request path to an absolute path proven to stay within ROOT.
-function resolveWithinRoot(urlPath) {
-  const decoded = safeDecode(urlPath);
-  if (decoded === null || decoded.includes('\0')) return null;
-  const rel = decoded.replace(/^\/+/, '');
-  const full = resolve(ROOT, rel);
-  if (full !== ROOT && !full.startsWith(ROOT + sep)) return null;
-  return full;
-}
-
 const server = createServer(async (req, res) => {
   const head = (code, type, length) => res.writeHead(code, {
     'Content-Type': type,
     'Content-Length': length,
     'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
     'Cache-Control': 'no-store',
   });
   const fail = (code, msg) => {
@@ -70,16 +65,28 @@ const server = createServer(async (req, res) => {
   }
 
   const urlPath = (req.url || '/').split(/[?#]/)[0];
-  const full = resolveWithinRoot(urlPath);
-  if (full === null) {
+  const decoded = safeDecode(urlPath);
+  if (decoded === null || decoded.includes('\0')) {
     fail(400, 'Bad Request');
+    return;
+  }
+  // Lexical containment first (cheap reject of ../, encoded escapes).
+  const lexical = resolve(ROOT, decoded.replace(/^\/+/, ''));
+  if (lexical !== ROOT && !lexical.startsWith(ROOT + sep)) {
+    fail(403, 'Forbidden');
     return;
   }
 
   try {
-    let target = full;
+    let target = lexical;
     if ((await stat(target)).isDirectory()) {
       target = join(target, 'index.html');
+    }
+    // Real-path containment: a symlink inside ROOT must not escape it.
+    const real = await realpath(target);
+    if (real !== ROOT_REAL && !real.startsWith(ROOT_REAL + sep)) {
+      fail(403, 'Forbidden');
+      return;
     }
     const body = await readFile(target);
     const type = MIME[extname(target).toLowerCase()] ||
@@ -95,6 +102,13 @@ const server = createServer(async (req, res) => {
 function log(req, code) {
   console.log(`${new Date().toISOString()} ${req.method} ${req.url} ${code}`);
 }
+
+// Bound resource use for the publicly-tunnelable server.
+server.maxConnections = 256;
+server.requestTimeout = 15000;
+server.headersTimeout = 10000;
+server.keepAliveTimeout = 5000;
+server.maxRequestsPerSocket = 100;
 
 server.listen(PORT, HOST, () => {
   console.log(`serving ${ROOT}`);
