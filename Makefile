@@ -31,7 +31,7 @@ type: ## Strict type-check (tsc --noEmit; no build step)
 	@$(NODE) node_modules/.bin/tsc --noEmit
 
 test: ## Run the unit test suite
-	@$(NODE) node --test 'test/**/*.test.js'
+	@$(NODE) node --test test/*.test.js
 
 check: lint test type ## Run lint + test + type (the full gate)
 
