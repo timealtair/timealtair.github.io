@@ -43,3 +43,13 @@ test('devDependencies are exact-pinned (no caret/range)', () => {
     assert.match(String(spec), /^\d+\.\d+\.\d+$/, `${name} must be exact`);
   }
 });
+
+test('stop validates the pid is ours before a process-group kill', () => {
+  const bg = read('scripts/serve-bg.sh');
+  assert.match(bg, /\/proc\/\$pid\/cmdline/);
+  assert.match(bg, /chmod 600/);
+});
+
+test('the public tunnel prints an exposure warning', () => {
+  assert.match(read('scripts/serve-bg.sh'), /WARNING:.*PUBLIC/);
+});

@@ -26,6 +26,7 @@ spawn() {
   : > "$lf"
   setsid "$@" >> "$lf" 2>&1 < /dev/null &
   echo $! > "$pf"
+  chmod 600 "$pf"
 }
 
 # wait_for LOGFILE PATTERN PIDFILE LABEL -- poll LOGFILE until PATTERN matches
@@ -121,15 +122,27 @@ start_tunnel() {
   url=$(wait_for "$TUNNEL_LOG" \
     'https://[a-z0-9-]+\.trycloudflare\.com' "$TUNNEL_PID" tunnel)
   echo "public URL: $url"
+  echo "WARNING: PUBLIC + UNAUTHENTICATED -- anyone with this URL can read" \
+    "everything under public/. Stop it with: make stop" >&2
 }
 
-stop_one() {
+stop_one() { # pidfile label cmdline-pattern
   if [ -f "$1" ]; then
     pid=$(cat "$1" 2>/dev/null || true)
+    cl="/proc/$pid/cmdline"
     if [ -n "${pid:-}" ] && kill -0 "$pid" 2>/dev/null; then
-      kill -TERM -- "-$pid" 2>/dev/null \
-        || kill -TERM "$pid" 2>/dev/null || true
-      echo "stopped $2 (pid $pid)"
+      if [ -r "$cl" ]; then
+        # Only group-kill if the pid is still our program -- guards against
+        # PID reuse and a tampered (group-writable) pidfile.
+        if tr '\0' ' ' < "$cl" | grep -q "$3"; then
+          kill -TERM -- "-$pid" 2>/dev/null \
+            || kill -TERM "$pid" 2>/dev/null || true
+          echo "stopped $2 (pid $pid)"
+        fi
+      else
+        kill -TERM "$pid" 2>/dev/null || true
+        echo "stopped $2 (pid $pid)"
+      fi
     fi
     rm -f "$1"
   fi
@@ -147,7 +160,10 @@ show_logs() {
 case "${1:-}" in
   dev) start_server ;;
   tunnel) start_server; start_tunnel ;;
-  stop) stop_one "$TUNNEL_PID" tunnel; stop_one "$SERVE_PID" server ;;
+  stop)
+    stop_one "$TUNNEL_PID" tunnel cloudflared
+    stop_one "$SERVE_PID" server serve.mjs
+    ;;
   logs) show_logs ;;
   *) echo "usage: serve-bg.sh {dev|tunnel|stop|logs}" >&2; exit 2 ;;
 esac
