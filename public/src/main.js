@@ -50,17 +50,34 @@ async function main() {
   const sim = await createSimulator(device, mesh, buffers, CONFIG.sim);
   const renderer = await createRenderer(device, format, markerCount);
 
-  const depthTexture = device.createTexture({
-    size: [canvas.width, canvas.height],
-    format: renderer.depthFormat,
-    usage: GPUTextureUsage.RENDER_ATTACHMENT,
-  });
-  const depthView = depthTexture.createView();
-
-  const aspect = canvas.width / canvas.height;
+  // The canvas fills the window (see css). Size its backing store to the CSS box
+  // times devicePixelRatio so rendering stays crisp on HiDPI displays, and keep the
+  // depth attachment and camera aspect in sync on resize. The WebGPU swap chain
+  // auto-resizes to canvas.width/height, but the depth texture does not.
   const cam = CONFIG.camera;
-  device.queue.writeBuffer(renderer.cameraBuffer, 0,
-    viewProjection(cam.eye, cam.center, cam.up, cam.fovy, aspect, cam.near, cam.far));
+  let depthTexture, depthView;
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    const maxDim = device.limits.maxTextureDimension2D;
+    const w = clampInt(Math.round(canvas.clientWidth * dpr), 1, maxDim);
+    const h = clampInt(Math.round(canvas.clientHeight * dpr), 1, maxDim);
+    if (w === canvas.width && h === canvas.height && depthView) return;
+    canvas.width = w;
+    canvas.height = h;
+
+    if (depthTexture) depthTexture.destroy();
+    depthTexture = device.createTexture({
+      size: [w, h],
+      format: renderer.depthFormat,
+      usage: GPUTextureUsage.RENDER_ATTACHMENT,
+    });
+    depthView = depthTexture.createView();
+
+    device.queue.writeBuffer(renderer.cameraBuffer, 0,
+      viewProjection(cam.eye, cam.center, cam.up, cam.fovy, w / h, cam.near, cam.far));
+  }
+  resize();
+  new ResizeObserver(resize).observe(canvas);
 
   // Marker uniforms: pinned corners (tag 0 = red) then the driven vertex (tag 1 = cyan).
   const markerData = new Float32Array(markerCount * 4);
