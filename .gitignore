@@ -3,5 +3,7 @@ CLAUDE.md
 node_modules/
 .local/
 scripts/zz-lint-big.js
+docs/PLAN.md
 *.log
+*.swp
 .DS_Store
