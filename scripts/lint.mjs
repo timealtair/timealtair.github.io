@@ -7,9 +7,9 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { relative, join, extname, sep } from 'node:path';
+import { checkText, MAX_COLS } from './lintcore.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const MAX = 79;
 const MAX_BYTES = 1024 * 1024; // tiny source files; cap guards OOM
 const DIRS = ['public', 'test', 'scripts', 'types'];
 const EXTS = new Set(['.js', '.mjs', '.ts', '.wgsl', '.html', '.css', '.sh']);
@@ -34,10 +34,6 @@ function walk(dir, out) {
   return out;
 }
 
-function hex(cp) {
-  return 'U+' + cp.toString(16).toUpperCase().padStart(4, '0');
-}
-
 const files = [];
 for (const d of DIRS) walk(join(ROOT, d), files);
 files.sort();
@@ -57,21 +53,10 @@ for (const file of files) {
     problems.push(`${rel}: could not read file`);
     continue;
   }
-  const lines = text.split('\n');
-  lines.forEach((raw, i) => {
-    const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
-    const chars = [...line];
-    if (chars.length > MAX) {
-      problems.push(`${rel}:${i + 1}: ${chars.length} cols (max ${MAX})`);
-    }
-    if (asciiOk) {
-      const bad = chars.findIndex((ch) => ch.codePointAt(0) > 0x7f);
-      if (bad !== -1) {
-        problems.push(`${rel}:${i + 1}:${bad + 1}: non-ASCII ` +
-          hex(chars[bad].codePointAt(0)));
-      }
-    }
-  });
+  for (const v of checkText(text, { maxCols: MAX_COLS, ascii: asciiOk })) {
+    const at = v.col === null ? `${v.line}` : `${v.line}:${v.col}`;
+    problems.push(`${rel}:${at}: ${v.message}`);
+  }
 }
 
 if (problems.length) {
@@ -79,4 +64,4 @@ if (problems.length) {
   console.error(`lint: ${problems.length} violation(s)`);
   process.exit(1);
 }
-console.log(`lint: ${files.length} files clean (<=${MAX} cols, ASCII)`);
+console.log(`lint: ${files.length} files clean (<=${MAX_COLS} cols, ASCII)`);
