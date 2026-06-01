@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Source-level guards for the bootstrap/serve tooling's security controls --
@@ -52,4 +54,17 @@ test('stop validates the pid is ours before a process-group kill', () => {
 
 test('the public tunnel prints an exposure warning', () => {
   assert.match(read('scripts/serve-bg.sh'), /WARNING:.*PUBLIC/);
+});
+
+test('lint caps file size so a huge file cannot OOM the tooling', () => {
+  const fixture = join(root, 'scripts', 'zz-lint-big.js');
+  writeFileSync(fixture, 'x'.repeat(1024 * 1024 + 16));
+  try {
+    const r = spawnSync(process.execPath, [join(root, 'scripts/lint.mjs')]);
+    const out = String(r.stdout) + String(r.stderr);
+    assert.equal(r.status, 1, 'lint should flag the oversized file');
+    assert.match(out, /too large/);
+  } finally {
+    rmSync(fixture, { force: true });
+  }
 });

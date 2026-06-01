@@ -4,12 +4,13 @@
 //      string store, the sanctioned home for localized (non-ASCII) UI text.
 // Scans public/, test/, scripts/, types/ for code files; skips vcs/build
 // artifacts. Prints every violation and exits non-zero when anything fails.
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { relative, join, extname, sep } from 'node:path';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const MAX = 79;
+const MAX_BYTES = 1024 * 1024; // tiny source files; cap guards OOM
 const DIRS = ['public', 'test', 'scripts', 'types'];
 const EXTS = new Set(['.js', '.mjs', '.ts', '.wgsl', '.html', '.css', '.sh']);
 const SKIP = new Set(['.git', 'node_modules', '.local']);
@@ -45,7 +46,18 @@ const problems = [];
 for (const file of files) {
   const rel = relative(ROOT, file).split(sep).join('/');
   const asciiOk = !ASCII_EXEMPT.has(rel);
-  const lines = readFileSync(file, 'utf8').split('\n');
+  let text;
+  try {
+    if (statSync(file).size > MAX_BYTES) {
+      problems.push(`${rel}: file too large to lint (> ${MAX_BYTES} bytes)`);
+      continue;
+    }
+    text = readFileSync(file, 'utf8');
+  } catch {
+    problems.push(`${rel}: could not read file`);
+    continue;
+  }
+  const lines = text.split('\n');
   lines.forEach((raw, i) => {
     const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
     const chars = [...line];
