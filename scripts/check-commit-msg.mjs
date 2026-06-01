@@ -4,19 +4,20 @@
 // the commit-msg hook with the path to the proposed message file ($1); exits
 // non-zero (aborting the commit) and prints each offending line.
 //
-// git's own scaffolding is ignored exactly the way git strips it: everything
-// from the "# ... >8 ..." scissors line onward (the --verbose diff) is cut,
-// then remaining comment lines (those starting with '#') are dropped. A
-// message line that itself starts with '#' is therefore not checked -- the
-// same line git drops under its default editor cleanup.
-// ('#' is git's default core.commentChar, which this repo does not change.)
+// Only git's "--verbose" diff is ignored: everything from the "# ... >8 ..."
+// scissors line onward is the diff git appends for review and never stores,
+// so it is cut before checking. Every other line IS checked, including lines
+// starting with '#' -- git keeps those verbatim under the default
+// `git commit -m`/`-F` "whitespace" cleanup, so they must be validated. (The
+// scissors match assumes git's default '#' comment char.) Bypass any single
+// check with `git commit --no-verify`.
 import { readFileSync, statSync } from 'node:fs';
 import { checkText } from './lintcore.mjs';
 
 const MAX_BYTES = 1024 * 1024; // no real message is this big; guards OOM
 const SCISSORS = /^#\s+-{2,}\s+>8\s+-{2,}/;
 
-/** @param {string} msg @returns {string} */
+/** @param {string} msg @returns {never} */
 function fail(msg) {
   console.error(`check-commit-msg: ${msg}`);
   process.exit(2);
@@ -27,17 +28,18 @@ if (!path) fail('missing message-file path argument');
 
 let raw;
 try {
-  if (statSync(path).size > MAX_BYTES) fail('message file too large to check');
+  const st = statSync(path);
+  if (!st.isFile()) fail(`message file is not a regular file: ${path}`);
+  if (st.size > MAX_BYTES) fail('message file too large to check');
   raw = readFileSync(path, 'utf8');
 } catch {
   fail(`cannot read message file ${path}`);
 }
 
-// Keep only the lines git would keep, then check them.
+// Drop git's --verbose diff (everything past the scissors); check the rest.
 const kept = [];
 for (const line of raw.split('\n')) {
   if (SCISSORS.test(line)) break;
-  if (line.startsWith('#')) continue;
   kept.push(line);
 }
 
