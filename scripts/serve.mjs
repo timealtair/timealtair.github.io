@@ -1,6 +1,6 @@
 // Zero-dependency static file server for the cloth app (public/). No build
 // step -- ships as plain JS. Binds 127.0.0.1 (a secure context for WebGPU);
-// `make serve` layers a cloudflared tunnel on top for public access.
+// `make serv` layers a cloudflared tunnel on top for public access.
 import { createServer } from 'node:http';
 import { readFile, stat, realpath } from 'node:fs/promises';
 import { resolve, join, extname, sep } from 'node:path';
