@@ -6,12 +6,12 @@
 .DEFAULT_GOAL := help
 NODE := sh scripts/with-node.sh
 
-.PHONY: help serve dev-serv logs stop lint type test check hooks
+.PHONY: help serv dev-serv logs stop lint type test check hooks
 
 help: ## List available targets
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  make %-10s %s\n", $$1, $$2}'
 
-serve: ## Local server + cloudflared tunnel; prints the public URL
+serv: ## Local server + cloudflared tunnel; prints the public URL
 	@sh scripts/serve-bg.sh tunnel
 
 dev-serv: ## Serve public/ on http://127.0.0.1:8000 (local only)
