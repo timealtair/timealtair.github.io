@@ -14,8 +14,11 @@ WebGPU** -- без 3D / движка рендеринга. Чистый JavaScri
 
 ## Что нужно
 
-- **Браузер с поддержкой WebGPU** (свежий Chrome / Edge либо Firefox /
-  Safari с включённым WebGPU).
+- **Браузер с поддержкой WebGPU.** В актуальных версиях он включён по
+  умолчанию: Chrome и Edge с 113, Safari с 26, Firefox с 141 (Windows)
+  и 145 (macOS). На десктопном Linux WebGPU пока не включён по умолчанию:
+  в Chrome его включает флаг `chrome://flags/#enable-unsafe-webgpu`, а
+  поддержка Linux в Firefox ещё в разработке.
 - **Защищённый контекст (secure context).** WebGPU доступен только по
   `https://` или `http://localhost` (loopback). Если открыть страницу
   через `file://` или по IP в локальной сети по обычному `http://`,
@@ -91,11 +94,17 @@ make serv          # локальный сервер + публичный тун
 public/          docroot наружу -- всё, что грузит браузер
   index.html     канвас + флажок гравитации; строгий CSP, без inline-кода
   css/style.css  стили канваса во весь экран
-  src/           ES-модули: gpu, mesh, buffers, simulate, render, main
+  src/           ES-модули: gpu, mesh, buffers, simulate, render, main,
+                 math, util, i18n
   shaders/       WGSL: integrate, solve, finalize, render, sim_common
-test/            набор node --test (безопасность меша, hardening, ...)
-scripts/         инструменты разработки (сервер, lint, типы, хуки)
-docs/            спецификация задачи и справочные материалы
+test/            node --test: mesh, hardening, serve, util,
+                 tooling-security, commit-msg
+scripts/         тулчейн: serve.mjs/serve-bg.sh, lint.mjs, ensure-deps.sh,
+                 git-хуки, with-node.sh
+docs/            спецификация задачи (webgpu_test_task.docx)
+types/           globals.d.ts -- декларации для проверки JSDoc (tsc)
+package.json     npm-скрипты (обёртки над make) + dev-зависимости
+tsconfig.json    строгий tsc: --noEmit, checkJs (проверка типов)
 Makefile         точка входа для всех задач разработки
 ```
 
