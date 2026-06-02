@@ -1,100 +1,104 @@
-# WebGPU XPBD Cloth
+# Симуляция ткани на WebGPU (XPBD)
 
-A browser cloth simulation: a triangulated square sheet solved with
-**XPBD** (Extended Position Based Dynamics) in **WGSL compute shaders**
-and drawn with **WebGPU directly** -- no 3D / render engine. Plain
-JavaScript + HTML + CSS, native ES modules, **zero runtime
-dependencies**, no build step.
+Браузерная симуляция ткани: триангулированный квадратный лист,
+рассчитываемый методом **XPBD** (Extended Position Based Dynamics) в
+**вычислительных шейдерах WGSL** и отрисовываемый **напрямую через
+WebGPU** -- без 3D / движка рендеринга. Чистый JavaScript + HTML + CSS,
+нативные ES-модули, **ноль рантайм-зависимостей**, без шага сборки.
 
-The cloth starts flat and hangs in 3D with its four corners **pinned**.
-One near-center vertex is **position-driven** along a vertical sine path
-(`y = A*sin(w*t)`) -- it is *moved*, not pushed -- so the sheet ripples
-continuously. A checkbox toggles **gravity** (off by default).
+Ткань стартует плоской и висит в 3D с четырьмя **закреплёнными** углами.
+Одна вершина возле центра **управляется по позиции** вдоль вертикальной
+синусоиды (`y = A*sin(w*t)`) -- её *перемещают*, а не толкают силой --
+поэтому лист непрерывно колышется. Флажок включает и выключает
+**гравитацию** (по умолчанию выключена).
 
-## What you need
+## Что нужно
 
-- A **WebGPU-capable browser** (recent Chrome / Edge, or Firefox /
-  Safari with WebGPU enabled).
-- A **secure context**. WebGPU is only exposed over `https://` or
-  `http://localhost` (loopback). Opening the page from `file://`, or via
-  a LAN IP over plain `http://`, leaves `navigator.gpu` undefined and the
-  simulation never starts.
-- For the dev tooling only: a POSIX shell and `make`. Nothing else needs
-  to be preinstalled -- the Makefile reuses a Node >= 18 already on
-  `PATH`, or downloads a pinned, checksum-verified Node into `./.local/`.
+- **Браузер с поддержкой WebGPU** (свежий Chrome / Edge либо Firefox /
+  Safari с включённым WebGPU).
+- **Защищённый контекст (secure context).** WebGPU доступен только по
+  `https://` или `http://localhost` (loopback). Если открыть страницу
+  через `file://` или по IP в локальной сети по обычному `http://`,
+  `navigator.gpu` будет undefined и симуляция не запустится.
+- Только для инструментов разработки: POSIX-совместимая оболочка и
+  `make`. Больше ничего ставить не нужно -- Makefile берёт уже стоящий
+  в `PATH` Node >= 18 либо скачивает в `./.local/` закреплённую версию
+  Node с проверкой контрольной суммы.
 
-## Quick start
-
-```sh
-make dev-serv      # serve public/ at http://127.0.0.1:8000 (local only)
-```
-
-Open <http://127.0.0.1:8000/> in a WebGPU browser. Append `?debug` to the
-URL to enable the `window.__debug` read-back hooks (used by the
-screenshot harness).
-
-To show the running sim to a remote viewer over HTTPS:
+## Быстрый старт
 
 ```sh
-make serv          # local server + public cloudflared tunnel; prints URL
+make dev-serv      # отдаёт public/ на http://127.0.0.1:8000 (локально)
 ```
 
-> **Heads up:** `make serv` opens a public, unauthenticated
-> `*.trycloudflare.com` tunnel that serves everything under `public/`. It
-> prints a warning for that reason. Run `make stop` when you are done.
+Откройте <http://127.0.0.1:8000/> в браузере с поддержкой WebGPU.
 
-## Make targets
+Чтобы показать работающую симуляцию удалённому зрителю по HTTPS:
 
-Run `make` (or `make help`) to list them:
+```sh
+make serv          # локальный сервер + публичный туннель cloudflared
+```
 
-| Command | What it does |
+> **Внимание:** `make serv` открывает публичный туннель
+> `*.trycloudflare.com` без аутентификации, который отдаёт всё
+> содержимое `public/`. Поэтому команда печатает предупреждение.
+> По окончании выполните `make stop`.
+
+## Команды make
+
+Выполните `make` (или `make help`), чтобы вывести их список:
+
+| Команда | Что делает |
 | --- | --- |
-| `make` / `make help` | List available targets |
-| `make dev-serv` | Serve `public/` on `http://127.0.0.1:8000` (local only) |
-| `make serv` | Local server + cloudflared tunnel; prints the public URL |
-| `make logs` | Show recent server + tunnel logs |
-| `make stop` | Stop the background server and tunnel |
-| `make lint` | Check line width (<= 79 cols) and ASCII-only |
-| `make type` | Strict type-check (`tsc --noEmit`; no build step) |
-| `make test` | Run the unit test suite (`node --test`) |
-| `make check` | `lint` + `test` + `type` -- the full gate |
-| `make hooks` | Install the git pre-commit + commit-msg hooks |
+| `make` / `make help` | Вывести список доступных целей |
+| `make dev-serv` | Отдавать `public/` на `http://127.0.0.1:8000` (локально) |
+| `make serv` | Локальный сервер + туннель cloudflared; печатает публичный URL |
+| `make logs` | Показать свежие логи сервера и туннеля |
+| `make stop` | Остановить фоновый сервер и туннель |
+| `make lint` | Проверить длину строк (<= 79 столбцов) и ASCII-only |
+| `make type` | Строгая проверка типов (`tsc --noEmit`; без шага сборки) |
+| `make test` | Запустить набор модульных тестов (`node --test`) |
+| `make check` | `lint` + `test` + `type` -- полная проверка |
+| `make hooks` | Установить git-хуки pre-commit и commit-msg |
 
-`npm test` and `npm run dev-serv` are thin shims to the matching make
-targets.
+`npm test` и `npm run dev-serv` -- тонкие обёртки над соответствующими
+целями make.
 
-## How it works
+## Как это устроено
 
-High-level data flow:
+Поток данных на высоком уровне:
 
-> CPU builds the mesh **once** -> uploads it to GPU buffers -> each frame
-> the compute solver mutates the **position buffer** in place -> the
-> renderer draws *that same buffer* (no copy, no GPU->CPU round-trip).
+> CPU строит меш **один раз** -> загружает его в буферы GPU -> каждый
+> кадр вычислительный солвер изменяет **буфер позиций** на месте ->
+> рендерер рисует *тот же самый буфер* (без копирования, без обмена
+> GPU->CPU).
 
-Per frame the solver runs several small XPBD substeps; each substep
-predicts positions, satisfies the distance constraints (structural +
-shear edges), and updates velocities -- all on the GPU.
+За кадр солвер выполняет несколько небольших подшагов XPBD; каждый
+подшаг предсказывает позиции, удовлетворяет дистанционные ограничения
+(структурные + сдвиговые рёбра) и обновляет скорости -- всё на GPU.
 
-The one trick worth knowing: a GPU constraint solve would race if two
-constraints sharing a vertex ran at once. So the constraints are **graph
-colored** -- grouped into colors where no two members touch the same
-vertex -- and the solver issues **one dispatch per color**. Race-free,
-no atomics. `test/mesh.test.js` guards that safety property.
+Главный трюк, который стоит знать: solve ограничений на GPU породил бы
+гонку, если бы два ограничения с общей вершиной выполнялись
+одновременно. Поэтому ограничения **раскрашиваются как граф** --
+группируются по цветам так, что никакие два в одном цвете не делят общую
+вершину, -- и солвер делает **по одному диспетчу на цвет**. Без гонок,
+без атомарных операций. Это свойство безопасности проверяет
+`test/mesh.test.js`.
 
-## Project layout
+## Структура проекта
 
 ```
-public/          served docroot -- everything the browser loads
-  index.html     canvas + gravity checkbox; strict CSP, no inline code
-  css/style.css  full-bleed canvas styling
-  src/           ES modules: gpu, mesh, buffers, simulate, render, main
+public/          docroot наружу -- всё, что грузит браузер
+  index.html     канвас + флажок гравитации; строгий CSP, без inline-кода
+  css/style.css  стили канваса во весь экран
+  src/           ES-модули: gpu, mesh, buffers, simulate, render, main
   shaders/       WGSL: integrate, solve, finalize, render, sim_common
-test/            node --test suite (mesh safety, hardening, server, ...)
-scripts/         dev toolchain (static server, lint, type deps, hooks)
-docs/            task spec and reference material
-Makefile         entry point for every dev task
+test/            набор node --test (безопасность меша, hardening, ...)
+scripts/         инструменты разработки (сервер, lint, типы, хуки)
+docs/            спецификация задачи и справочные материалы
+Makefile         точка входа для всех задач разработки
 ```
 
-The single tuning point for the simulation -- grid size, substeps,
-amplitude / omega, compliance, gravity, camera -- is the `CONFIG` object
-at the top of `public/src/main.js`.
+Единственная точка настройки симуляции -- размер сетки, число подшагов,
+амплитуда / omega, податливость (compliance), гравитация, камера -- это
+объект `CONFIG` в начале `public/src/main.js`.
